@@ -65,6 +65,7 @@ apk add domoticz
 apk add git-http
 apk add mosquitto-nossl
 apk add luci-app-mosquitto
+apk add luci-i18n-adblock-fast-hu
 
 log "Installing Domoticz Light/Dark themes"
 mkdir -p /usr/share/domoticz/www/styles
