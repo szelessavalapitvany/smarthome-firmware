@@ -154,7 +154,7 @@ Use the router's actual IP address if it is different.
 In the terminal, download the installer directly from GitHub:
 
 ```sh
-wget -O /tmp/smarthome_install.sh https://raw.githubusercontent.com/szelessavalapitvany/smarthome-firmware/main/OpenWrt_25/smarthome_install_router.sh
+wget -O /tmp/smarthome_install.sh https://raw.githubusercontent.com/szelessavalapitvany/smarthome-firmware/main/OpenWrt_25/smarthome_install_router_EN.sh
 ```
 
 Make the installer executable:
@@ -739,7 +739,7 @@ Ha a router IP-címe más, azt használjuk.
 A terminálban töltsük le a telepítőprogramot közvetlenül a GitHubról:
 
 ```sh
-wget -O /tmp/smarthome_install.sh https://raw.githubusercontent.com/szelessavalapitvany/smarthome-firmware/main/OpenWrt_25/smarthome_install_router.sh
+wget -O /tmp/smarthome_install.sh https://raw.githubusercontent.com/szelessavalapitvany/smarthome-firmware/main/OpenWrt_25/smarthome_install_router_HU.sh
 ```
 
 Tegyük futtathatóvá:
