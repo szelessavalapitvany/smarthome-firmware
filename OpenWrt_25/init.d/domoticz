@@ -53,6 +53,10 @@ start_domoticz() {
 start_service() {
 	procd_open_instance
 
+	procd_set_param env VIRTUAL_ENV=/opt/smarthome/domoticz-venv
+	procd_set_param env PATH=/opt/smarthome/domoticz-venv/bin:/usr/sbin:/usr/bin:/sbin:/bin
+	procd_set_param env PYTHONPATH=/opt/smarthome/domoticz-venv/lib/python3.13/site-packages
+
 	procd_set_param command "$PROG"
 	procd_append_param command -noupdates
 	procd_append_param command -approot /usr/share/domoticz/
