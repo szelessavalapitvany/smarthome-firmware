@@ -1,4 +1,3 @@
-
 # Szélessáv SmartHome – OpenWrt Made Easy / OpenWrt egyszerűen
 
 **Professional networking, network security and local smart home automation – in one router.**
@@ -72,7 +71,7 @@ There is no longer a need to select between separate networking, smart home or Z
 - A USB port supporting external storage.
 - An external USB HDD or SSD.
 - Working Internet access.
-- Root access via SSH.
+- Root access to the router: either through the LuCI web terminal (no extra software needed) or via SSH.
 - Availability of the required software packages for the router architecture.
 
 The installer is not restricted to a predefined list of router models.
@@ -121,11 +120,38 @@ Ordinary USB flash drives are not recommended as permanent system disks because 
 
 If the router has only one USB port, a compatible USB hub may be required to connect both the external storage and a Zigbee coordinator.
 
-### Download and run the installer
+### Step 1 – Open a command line on the router
 
-Connect to the router via SSH as root.
+The installer is started from a command line on the router. You do not need any special software for this: the router's own web interface (LuCI) can provide a terminal in your browser. If you prefer, you can use SSH instead.
 
-Download the installer directly from GitHub:
+#### Option A – LuCI web terminal (recommended, no SSH client needed)
+
+1. Connect your computer to the router and open the LuCI web interface, usually `http://192.168.1.1`.
+2. Log in as `root`. If the router has no password yet, set one first under **System → Administration**.
+3. Go to **System → Software** and click **Update lists…** (the router needs Internet access).
+4. In the **Filter** box type `luci-app-ttyd`, then click **Install** next to the package and confirm.
+5. Log out of LuCI and log in again.
+6. Open **Services → Terminal** (in some versions: **System → Terminal**).
+7. A black terminal window opens in the browser. Log in with the username `root` and the router password.
+
+You are now ready to continue with Step 2.
+
+> [!NOTE]
+> The web terminal gives full root access to the router. Use it only from the local network and do not expose it to the Internet. When the installation is finished, you can remove the package under **System → Software** if you no longer need it.
+
+#### Option B – SSH
+
+Connect to the router via SSH as root, using the terminal of your operating system or an SSH client such as PuTTY:
+
+```sh
+ssh root@192.168.1.1
+```
+
+Use the router's actual IP address if it is different.
+
+### Step 2 – Download and run the installer
+
+In the terminal, download the installer directly from GitHub:
 
 ```sh
 wget -O /tmp/smarthome_install.sh https://raw.githubusercontent.com/szelessavalapitvany/smarthome-firmware/main/OpenWrt_25/smarthome_install_router.sh
@@ -143,7 +169,17 @@ Start the installation:
 /tmp/smarthome_install.sh
 ```
 
-The installer handles the remaining installation steps automatically.
+Tips for the web terminal:
+
+- To paste a command, use **Ctrl+Shift+V** (or the right mouse button). Pressing Enter runs it.
+- The installer must be started from the downloaded file as shown above. Do not pipe it directly from the Internet into the shell.
+
+The installer may ask you simple questions during the process, for example:
+
+- whether the OpenWrt firmware may be upgraded to the current stable release (answer `i` for yes or `n` for no), and
+- which USB drive should be used, if more than one is connected (type the number of the drive).
+
+Type the answer in the terminal and press Enter. The installer handles the remaining installation steps automatically.
 
 > [!CAUTION]
 > **Do not interrupt the installation process.**
@@ -157,12 +193,20 @@ The installer handles the remaining installation steps automatically.
 > - Do not remove the external USB storage.
 > - Do not manually reboot the router.
 > - Do not start another installer instance.
+> - Do not close the browser tab or the terminal window while the installer is running.
 >
 > Temporary loss of SSH, Internet access or the web interface is normal during reboot and configuration.
 >
 > The installation process automatically resumes after the required reboots.
 >
 > Please allow the entire installation process to complete.
+
+> [!NOTE]
+> **If you use the web terminal:** the terminal connection is lost every time the router reboots. This is normal. After a reboot, wait a few minutes, reload the page and open the terminal again if it is available.
+>
+> If the installer upgrades the OpenWrt firmware, the upgrade removes the packages you installed earlier, including the web terminal. In this case the installation continues automatically in the background and the terminal is no longer available. Simply wait until the installation is complete (up to 30–40 minutes or longer) and then open the Domoticz interface (see *First steps after installation*).
+>
+> If you want to follow the progress, connect with SSH and run `tail -f /etc/smarthome-installer/install.log`.
 
 ### What the installer does
 
@@ -612,7 +656,7 @@ Nem szükséges külön hálózati, okosotthon- vagy Zigbee firmware-változatok
 - Külső háttértárat támogató USB-port.
 - Külső USB HDD vagy SSD.
 - Működő internetkapcsolat.
-- Root jogosultságú SSH-hozzáférés.
+- Root jogosultságú hozzáférés a routerhez: a LuCI webes terminálján keresztül (nem kell hozzá külön program) vagy SSH-val.
 - Az adott hardverarchitektúrához elérhető szükséges szoftvercsomagok.
 
 A telepítőprogram használata nem korlátozódik előre meghatározott routertípusokra.
@@ -661,11 +705,38 @@ A hagyományos USB-pendrive tartós rendszermeghajtónak nem ajánlott, mivel a 
 
 Egyetlen USB-porttal rendelkező router esetén a háttértár és a Zigbee-koordinátor együttes csatlakoztatásához kompatibilis USB-hub használata válhat szükségessé.
 
-### A telepítő letöltése és indítása
+### 1. lépés – Parancssor megnyitása a routeren
 
-Csatlakozzunk a routerhez SSH-n keresztül, root felhasználóként.
+A telepítőt a routeren, parancssorból kell elindítani. Ehhez nincs szükség különleges programra: a router saját webes felülete (LuCI) is képes terminált nyitni a böngészőben. Ha jobban szeretnénk, SSH-t is használhatunk.
 
-Töltsük le a telepítőprogramot közvetlenül a GitHubról:
+#### A) lehetőség – LuCI webes terminál (ajánlott, nem kell hozzá SSH-kliens)
+
+1. Csatlakoztassuk a számítógépet a routerhez, és nyissuk meg a LuCI webes felületet, általában a `http://192.168.1.1` címen.
+2. Jelentkezzünk be `root` felhasználóként. Ha a routeren még nincs jelszó, először állítsunk be egyet a **System → Administration** (Rendszer → Adminisztráció) menüpontban.
+3. Nyissuk meg a **System → Software** (Rendszer → Szoftver) oldalt, és kattintsunk az **Update lists…** (Csomaglisták frissítése) gombra. Ehhez a routernek internetkapcsolat kell.
+4. A **Filter** (Szűrő) mezőbe írjuk be: `luci-app-ttyd`, majd kattintsunk a csomag melletti **Install** (Telepítés) gombra, és hagyjuk jóvá.
+5. Jelentkezzünk ki a LuCI-ból, majd be újra.
+6. Nyissuk meg a **Services → Terminal** (Szolgáltatások → Terminál) menüt (egyes verzióknál: **System → Terminal**).
+7. A böngészőben megnyílik egy fekete terminálablak. Jelentkezzünk be a `root` felhasználónévvel és a router jelszavával.
+
+Ezzel készen állunk a 2. lépésre.
+
+> [!NOTE]
+> A webes terminál teljes root jogosultságot ad a routerhez. Csak a helyi hálózatról használjuk, és ne tegyük elérhetővé az internet felől. A telepítés befejezése után, ha már nincs rá szükség, a csomagot a **System → Software** oldalon eltávolíthatjuk.
+
+#### B) lehetőség – SSH
+
+Csatlakozzunk a routerhez SSH-n keresztül, root felhasználóként, az operációs rendszer termináljával vagy egy SSH-klienssel (például PuTTY):
+
+```sh
+ssh root@192.168.1.1
+```
+
+Ha a router IP-címe más, azt használjuk.
+
+### 2. lépés – A telepítő letöltése és indítása
+
+A terminálban töltsük le a telepítőprogramot közvetlenül a GitHubról:
 
 ```sh
 wget -O /tmp/smarthome_install.sh https://raw.githubusercontent.com/szelessavalapitvany/smarthome-firmware/main/OpenWrt_25/smarthome_install_router.sh
@@ -683,7 +754,17 @@ Indítsuk el a telepítést:
 /tmp/smarthome_install.sh
 ```
 
-A további telepítési lépéseket a program automatikusan elvégzi.
+Tippek a webes terminálhoz:
+
+- Parancs beillesztéséhez használjuk a **Ctrl+Shift+V** billentyűkombinációt (vagy a jobb egérgombot). Az Enter lenyomására a parancs lefut.
+- A telepítőt a fent látható módon, a letöltött fájlból kell indítani. Ne közvetlenül az internetről csővezetéken keresztül adjuk át a shellnek.
+
+A telepítő a folyamat során egyszerű kérdéseket tehet fel, például:
+
+- frissítheti-e az OpenWrt firmware-t a jelenlegi stabil kiadásra (válasz: `i` igen, `n` nem), illetve
+- melyik USB-meghajtót használja, ha több is csatlakozik (írjuk be a meghajtó sorszámát).
+
+A választ gépeljük be a terminálba, majd nyomjunk Entert. A további telepítési lépéseket a program automatikusan elvégzi.
 
 > [!CAUTION]
 > **A telepítési folyamatot ne szakítsuk meg!**
@@ -697,12 +778,20 @@ A további telepítési lépéseket a program automatikusan elvégzi.
 > - Ne távolítsuk el a csatlakoztatott USB-háttértárat!
 > - Ne indítsuk újra kézzel a routert!
 > - Ne indítsuk el ismét a telepítőprogramot!
+> - Ne zárjuk be a böngészőlapot vagy a terminálablakot, amíg a telepítő fut!
 >
 > Az SSH-kapcsolat, az internetelérés és a webes kezelőfelület átmeneti megszakadása az újraindulások és konfigurációs műveletek természetes következménye lehet.
 >
 > A telepítő a szükséges újraindulások után automatikusan folytatja a telepítést.
 >
 > Várjuk meg türelemmel a teljes folyamat befejeződését.
+
+> [!NOTE]
+> **Webes terminál használata esetén:** a terminálkapcsolat a router minden újraindulásakor megszakad. Ez természetes. Újraindulás után várjunk néhány percet, töltsük újra az oldalt, és nyissuk meg újra a terminált, ha elérhető.
+>
+> Ha a telepítő frissíti az OpenWrt firmware-t, a frissítés eltávolítja a korábban telepített csomagokat, így a webes terminált is. Ilyenkor a telepítés a háttérben automatikusan folytatódik, a terminál pedig már nem érhető el. Egyszerűen várjuk meg a telepítés végét (akár 30–40 percig vagy tovább is tarthat), majd nyissuk meg a Domoticz felületét (lásd: *Első lépések a telepítés után*).
+>
+> Ha követni szeretnénk a folyamat állását, csatlakozzunk SSH-val, és futtassuk: `tail -f /etc/smarthome-installer/install.log`.
 
 ### Mit végez el automatikusan a telepítőprogram?
 
