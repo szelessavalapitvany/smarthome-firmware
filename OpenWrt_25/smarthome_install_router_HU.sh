@@ -1,5 +1,5 @@
 #!/bin/sh
-# Szelessav SmartHome OpenWrt installer v24
+# Szelessav SmartHome OpenWrt installer v25
 #
 # Normal installation only.
 # Active extroot: installation refused.
@@ -7,6 +7,7 @@
 # Older OpenWrt: offer upgrade to current stable.
 # USB disk is ERASED without further confirmation.
 #
+# v25: obey ALL stable9 constraints including charset-normalizer/jsonschema.
 # v24: Zigbee Python modules and procd env; strict verification.
 # v23: sysupgrade inditasa exec-kel, nincs hibas utolagos hiba.
 # v22: fixed firmware profile and filename selection.
@@ -1399,8 +1400,10 @@ zigbee_install() {
     # Fail early if the system's native libraries are not importable.
     "$VENV/bin/python" -c 'import cryptography,cffi' || return 1
 
-    # Split out packages already provided by apk. Ensure pip will not try
-    # compiling cryptography/cffi on devices without compatible wheels.
+    # Native compiled OpenWrt modules are kept from apk. All OTHER pinned
+    # stable9 constraints (including charset-normalizer and jsonschema) are
+    # installed into the venv even if a different system version exists.
+    # Constraints alone do not install packages: add them to requirements.
     "$VENV/bin/python" - \
         "$DOMPLUG/Domoticz-Zigbee/requirements.txt" \
         "$DOMPLUG/Domoticz-Zigbee/constraints.txt" \
@@ -1409,57 +1412,85 @@ import re
 import sys
 import importlib.metadata as meta
 from pathlib import Path
+from pip._vendor.packaging.requirements import Requirement
+from pip._vendor.packaging.utils import canonicalize_name
+
 req, con, out = map(Path, sys.argv[1:])
-native = {'cryptography', 'cffi', 'charset-normalizer', 'jsonschema'}
-def name(line):
-    found = re.match(r'^([A-Za-z0-9][A-Za-z0-9_.-]*)', line)
-    return re.sub(r'[-_.]+', '-', found.group(1)).lower() if found else ''
-def filtered(path):
-    return [s.strip() for s in path.read_text().splitlines()
-            if s.strip() and not s.lstrip().startswith('#')
-            and not s.lstrip().startswith('-') and name(s.strip()) not in native]
-requirements = filtered(req)
-constraints = filtered(con)
-for package in sorted(native):
-    try:
-        constraints.append('{}=={}'.format(package, meta.version(package)))
-    except meta.PackageNotFoundError:
-        pass
-(out / 'zigbee-req-v24.txt').write_text('\n'.join(requirements) + '\n')
-(out / 'zigbee-con-v24.txt').write_text('\n'.join(constraints) + '\n')
+native = {'cryptography', 'cffi'}
+
+def lines(path):
+    for raw in path.read_text().splitlines():
+        value = raw.strip()
+        if not value or value.startswith('#'):
+            continue
+        # Any additional pip directive needs explicit handling, not silence.
+        if value.startswith('-'):
+            raise RuntimeError('Unsupported Zigbee requirement directive: ' + value)
+        yield value
+
+requirements = list(lines(req))
+constraints = list(lines(con))
+selected = []
+seen = set()
+
+for value in constraints + requirements:
+    parsed = Requirement(value)
+    name = canonicalize_name(parsed.name)
+    if name in native:
+        if name not in seen:
+            actual = meta.version(name)
+            if parsed.specifier and not parsed.specifier.contains(actual, prereleases=True):
+                raise RuntimeError(
+                    'OpenWrt native {}={} incompatible with stable9 {}'
+                    .format(name, actual, parsed.specifier)
+                )
+            seen.add(name)
+        continue
+    if value not in selected:
+        selected.append(value)
+
+# Keep the native OpenWrt versions pinned for pip dependency resolution.
+for name in sorted(native):
+    constraints.append('{}=={}'.format(name, meta.version(name)))
+
+(out / 'zigbee-req-v25.txt').write_text('\n'.join(selected) + '\n')
+(out / 'zigbee-con-v25.txt').write_text('\n'.join(
+    x for x in constraints if canonicalize_name(Requirement(x).name) not in native
+) + '\n' + '\n'.join('{}=={}'.format(x, meta.version(x)) for x in sorted(native)) + '\n')
+print('Zigbee: {} required packages/constraints'.format(len(selected)))
 PYREQ
 
-    # First attempt: resolve all Python dependencies, using only binary
-    # distributions for native packages to prevent the cryptography build.
-    if ! "$VENV/bin/python" -m pip install \
-        --disable-pip-version-check --prefer-binary --only-binary=:all: \
-        -c "$STATE/zigbee-con-v24.txt" \
-        -r "$STATE/zigbee-req-v24.txt"; then
+    # Never attempt compiling native extensions on OpenWrt. If the required
+    # compatible binary wheel is unavailable, stop with an explicit error.
+    "$VENV/bin/python" -m pip install \
+        --disable-pip-version-check \
+        --upgrade \
+        --prefer-binary \
+        --only-binary=:all: \
+        -c "$STATE/zigbee-con-v25.txt" \
+        -r "$STATE/zigbee-req-v25.txt" || return 1
 
-        warn "Zigbee: a bináris telepítés nem teljesült; megpróbálom a Python-only forráscsomagokat"
-
-        # OpenWrt/musl platforms may lack universal wheels for some
-        # packages. Never build cryptography or cffi with pip.
-        "$VENV/bin/python" -m pip install \
-            --disable-pip-version-check --prefer-binary \
-            --no-build-isolation \
-            --no-deps \
-            -r "$STATE/zigbee-req-v24.txt" || return 1
-
-        # Attempt to resolve transitive dependencies from binary packages.
-        "$VENV/bin/python" -m pip install \
-            --disable-pip-version-check --prefer-binary --only-binary=:all: \
-            -c "$STATE/zigbee-con-v24.txt" \
-            -r "$STATE/zigbee-req-v24.txt" || {
-            warn "Zigbee: nem érhető el minden kompatibilis függőség OpenWrt alatt"
-            return 1
-        }
-    fi
-
-    # stable9 imports distro directly; some upstream requirements files
-    # do not declare it. Install that pure-Python package explicitly.
+    # stable9 imports distro directly; install if not already included.
     "$VENV/bin/python" -m pip install \
         --disable-pip-version-check --no-deps distro || return 1
+
+    # Every explicit version in upstream constraints must be satisfied.
+    "$VENV/bin/python" - \
+        "$DOMPLUG/Domoticz-Zigbee/constraints.txt" <<'PYVERIFY' || return 1
+import sys
+import importlib.metadata as meta
+from pip._vendor.packaging.requirements import Requirement
+for raw in open(sys.argv[1], encoding='utf-8'):
+    line = raw.strip()
+    if not line or line.startswith('#'):
+        continue
+    requirement = Requirement(line)
+    actual = meta.version(requirement.name)
+    if requirement.specifier and not requirement.specifier.contains(actual, prereleases=True):
+        raise SystemExit('Zigbee constraint mismatch: {} installed={} required={}'
+                         .format(requirement.name, actual, requirement.specifier))
+    print('Zigbee constraint OK: {} {}'.format(requirement.name, actual))
+PYVERIFY
 
     # Hard validation: do not mark Zigbee installed on partial success.
     "$VENV/bin/python" -m pip check || return 1
