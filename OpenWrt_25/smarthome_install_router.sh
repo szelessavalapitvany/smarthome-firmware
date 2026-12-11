@@ -1,5 +1,5 @@
 #!/bin/sh
-# Szelessav SmartHome OpenWrt installer v23
+# Szelessav SmartHome OpenWrt installer v24
 #
 # Normal installation only.
 # Active extroot: installation refused.
@@ -7,6 +7,7 @@
 # Older OpenWrt: offer upgrade to current stable.
 # USB disk is ERASED without further confirmation.
 #
+# v24: Zigbee Python modules and procd env; strict verification.
 # v23: sysupgrade inditasa exec-kel, nincs hibas utolagos hiba.
 # v22: fixed firmware profile and filename selection.
 # v21: curl/wget fallback for stock OpenWrt.
@@ -1072,16 +1073,34 @@ setup_database() {
 # ==================================================
 
 configure_python_path() {
-    [ -f /etc/init.d/domoticz ] ||
-        return 1
+    [ -f /etc/init.d/domoticz ] || return 1
+    [ -x "$VENV/bin/python" ] || return 1
 
-    if ! grep -q '^# Szelessav Domoticz venv$' \
-        /etc/init.d/domoticz; then
+    # The embedded Python interpreter in Domoticz does not automatically
+    # inherit the virtualenv just because the shell exported VIRTUAL_ENV.
+    # Pass its site-packages directory directly through procd.
+    site=$(
+        "$VENV/bin/python" -c \
+            'import sysconfig; print(sysconfig.get_paths()["purelib"])'
+    ) || return 1
 
-        sed -i \
-            '1a\# Szelessav Domoticz venv\nexport VIRTUAL_ENV=/opt/smarthome/domoticz-venv\nexport PATH="/opt/smarthome/domoticz-venv/bin:$PATH"' \
-            /etc/init.d/domoticz
-    fi
+    [ -d "$site" ] || return 1
+
+    # Keep upstream init logic intact. Remove only our former injections.
+    sed -i \
+        '/^# Szelessav Domoticz venv$/d; /^export VIRTUAL_ENV=\/opt\/smarthome\/domoticz-venv$/d; /^export PATH="\/opt\/smarthome\/domoticz-venv\/bin:\$PATH"$/d; /^[[:space:]]*# Szelessav Python environment (procd)$/d; /^[[:space:]]*procd_set_param env VIRTUAL_ENV=\/opt\/smarthome\/domoticz-venv$/d; /^[[:space:]]*procd_set_param env PATH=\/opt\/smarthome\/domoticz-venv\/bin:.*$/d; /^[[:space:]]*procd_set_param env PYTHONPATH=\/opt\/smarthome\/domoticz-venv\/lib\/python.*$/d; /^[[:space:]]*procd_set_param env "VIRTUAL_ENV=\/opt\/smarthome\/domoticz-venv".*$/d' \
+        /etc/init.d/domoticz || return 1
+
+    # One procd_set_param env call. Multiple calls would overwrite the key.
+    sed -i \
+        "/^[[:space:]]*procd_open_instance[[:space:]]*$/a\\
+        # Szelessav Python environment (procd)\\
+        procd_set_param env \"VIRTUAL_ENV=$VENV\" \"PYTHONPATH=$site\" \"PATH=$VENV/bin:/usr/sbin:/usr/bin:/sbin:/bin\"" \
+        /etc/init.d/domoticz || return 1
+
+    sh -n /etc/init.d/domoticz || return 1
+    grep -Fq 'procd_set_param env "VIRTUAL_ENV=' /etc/init.d/domoticz || return 1
+    msg "Domoticz procd PYTHONPATH: $site"
 }
 
 # ==================================================
@@ -1136,7 +1155,7 @@ configure_services() {
     uci set 'domoticz.@domoticz[0].userdata=/lib/domoticz/'
     uci commit domoticz
 
-    configure_python_path
+    # The Zigbee installation configures procd after creating the venv.
 
     mkdir -p /etc/mosquitto
 
@@ -1279,8 +1298,18 @@ install_themes() {
 
         mkdir -p "$DOMWEB/styles/$theme"
 
-        cp -R "$src/." "$DOMWEB/styles/$theme/"
+        cp -R "$src/." "$DOMWEB/styles/$theme/" ||
+            fail "Témafájlok másolása sikertelen: $theme"
+
+        for asset in custom.css custom.js favicon.ico theme.json; do
+            [ -s "$DOMWEB/styles/$theme/$asset" ] ||
+                fail "Hiányzó témaállomány: $theme/$asset"
+        done
     done
+
+    # Default Domoticz browser favicon uses /favicon.ico, not the theme path.
+    cp -f "$DOMWEB/styles/szelessav_light/favicon.ico" "$DOMWEB/favicon.ico" ||
+        fail "Szélessáv favicon másolási hiba"
 }
 
 # ==================================================
@@ -1333,172 +1362,137 @@ install_memory() {
 # ==================================================
 
 zigbee_install() {
-    msg "Zigbee stable9 Python függőségek"
+    msg "Zigbee stable9: teljes Python-függőségtelepítés és ellenőrzés"
 
+    # Native packages on OpenWrt must come from apk, not a local pip build.
     pkg_add \
-        python3 \
-        python3-pip \
-        python3-cffi \
-        python3-cryptography \
-        git-http \
-        kmod-usb-serial ||
-        return 1
+        python3 python3-pip python3-cffi python3-cryptography \
+        git-http kmod-usb-serial || return 1
 
-    python3 -m venv --help >/dev/null 2>&1 ||
-        pkg_try python3-venv
+    python3 -m venv --help >/dev/null 2>&1 || pkg_try python3-venv
+    python3 -m venv --help >/dev/null 2>&1 || return 1
 
-    python3 -m venv --help >/dev/null 2>&1 ||
-        return 1
-
-    pkg_add \
-        kmod-usb-serial-cp210x \
-        kmod-usb-serial-ch341 \
-        kmod-usb-serial-ftdi \
-        python3-aiohttp \
-        python3-attrs \
-        python3-jsonschema \
-        python3-cryptodome \
-        python3-voluptuous \
-        python3-typing-extensions \
-        python3-urllib3 \
-        python3-certifi || {
-
-        warn "Némely opcionális Zigbee csomag nem elérhető; egyenként próbálom"
-
-        for p in \
-            kmod-usb-serial-cp210x \
-            kmod-usb-serial-ch341 \
-            kmod-usb-serial-ftdi \
-            python3-aiohttp \
-            python3-attrs \
-            python3-jsonschema \
-            python3-cryptodome \
-            python3-voluptuous \
-            python3-typing-extensions \
-            python3-urllib3 \
-            python3-certifi; do
-
-            pkg_try "$p"
-        done
-    }
+    # Optional chipset drivers and native dependencies.
+    for p in \
+        kmod-usb-serial-cp210x kmod-usb-serial-ch341 \
+        kmod-usb-serial-ftdi python3-aiohttp python3-attrs \
+        python3-jsonschema python3-cryptodome python3-voluptuous \
+        python3-typing-extensions python3-urllib3 python3-certifi \
+        python3-distro python3-packaging; do
+        pkg_try "$p"
+    done
 
     git_clone \
         https://github.com/zigbeefordomoticz/Domoticz-Zigbee.git \
-        "$DOMPLUG/Domoticz-Zigbee" \
-        stable9
+        "$DOMPLUG/Domoticz-Zigbee" stable9
 
-    [ -x "$VENV/bin/python" ] ||
-        python3 -m venv \
-            --system-site-packages \
-            "$VENV" ||
-        return 1
+    [ -s "$DOMPLUG/Domoticz-Zigbee/requirements.txt" ] || return 1
+    [ -s "$DOMPLUG/Domoticz-Zigbee/constraints.txt" ] || return 1
 
+    if [ ! -x "$VENV/bin/python" ]; then
+        python3 -m venv --system-site-packages "$VENV" || return 1
+    fi
     sed -i \
         's/^include-system-site-packages = .*/include-system-site-packages = true/' \
-        "$VENV/pyvenv.cfg"
+        "$VENV/pyvenv.cfg" || return 1
 
-    "$VENV/bin/python" -c \
-        'import cryptography,cffi,jsonschema' ||
-        return 1
+    # Fail early if the system's native libraries are not importable.
+    "$VENV/bin/python" -c 'import cryptography,cffi' || return 1
 
+    # Split out packages already provided by apk. Ensure pip will not try
+    # compiling cryptography/cffi on devices without compatible wheels.
     "$VENV/bin/python" - \
         "$DOMPLUG/Domoticz-Zigbee/requirements.txt" \
         "$DOMPLUG/Domoticz-Zigbee/constraints.txt" \
-        "$STATE" <<'PY' || return 1
+        "$STATE" <<'PYREQ' || return 1
 import re
 import sys
-import importlib.metadata as m
+import importlib.metadata as meta
 from pathlib import Path
-
 req, con, out = map(Path, sys.argv[1:])
+native = {'cryptography', 'cffi', 'charset-normalizer', 'jsonschema'}
+def name(line):
+    found = re.match(r'^([A-Za-z0-9][A-Za-z0-9_.-]*)', line)
+    return re.sub(r'[-_.]+', '-', found.group(1)).lower() if found else ''
+def filtered(path):
+    return [s.strip() for s in path.read_text().splitlines()
+            if s.strip() and not s.lstrip().startswith('#')
+            and not s.lstrip().startswith('-') and name(s.strip()) not in native]
+requirements = filtered(req)
+constraints = filtered(con)
+for package in sorted(native):
+    try:
+        constraints.append('{}=={}'.format(package, meta.version(package)))
+    except meta.PackageNotFoundError:
+        pass
+(out / 'zigbee-req-v24.txt').write_text('\n'.join(requirements) + '\n')
+(out / 'zigbee-con-v24.txt').write_text('\n'.join(constraints) + '\n')
+PYREQ
 
-system = {
-    'cryptography',
-    'cffi',
-    'charset-normalizer',
-    'jsonschema'
-}
+    # First attempt: resolve all Python dependencies, using only binary
+    # distributions for native packages to prevent the cryptography build.
+    if ! "$VENV/bin/python" -m pip install \
+        --disable-pip-version-check --prefer-binary --only-binary=:all: \
+        -c "$STATE/zigbee-con-v24.txt" \
+        -r "$STATE/zigbee-req-v24.txt"; then
 
-def name(s):
-    x = re.match(
-        r'^([A-Za-z0-9][A-Za-z0-9_.-]*)',
-        s
-    )
-    return (
-        re.sub(r'[-_.]+', '-', x.group(1)).lower()
-        if x else ''
-    )
+        warn "Zigbee: a bináris telepítés nem teljesült; megpróbálom a Python-only forráscsomagokat"
 
-r = [
-    s.strip()
-    for s in req.read_text().splitlines()
-    if s.strip()
-    and not s.lstrip().startswith('#')
-    and not re.match(
-        r'^(-c|--constraint)(\s|=|$)',
-        s.strip()
-    )
-    and name(s.strip()) not in system
-]
+        # OpenWrt/musl platforms may lack universal wheels for some
+        # packages. Never build cryptography or cffi with pip.
+        "$VENV/bin/python" -m pip install \
+            --disable-pip-version-check --prefer-binary \
+            --no-build-isolation \
+            --no-deps \
+            -r "$STATE/zigbee-req-v24.txt" || return 1
 
-c = [
-    s.strip()
-    for s in con.read_text().splitlines()
-    if s.strip()
-    and not s.lstrip().startswith('#')
-    and name(s.strip()) not in system
-]
+        # Attempt to resolve transitive dependencies from binary packages.
+        "$VENV/bin/python" -m pip install \
+            --disable-pip-version-check --prefer-binary --only-binary=:all: \
+            -c "$STATE/zigbee-con-v24.txt" \
+            -r "$STATE/zigbee-req-v24.txt" || {
+            warn "Zigbee: nem érhető el minden kompatibilis függőség OpenWrt alatt"
+            return 1
+        }
+    fi
 
-for p in sorted(system):
-    c.append(p + '==' + m.version(p))
-
-(out / 'zigbee-req-v23.txt').write_text(
-    '\n'.join(r) + '\n'
-)
-
-(out / 'zigbee-con-v23.txt').write_text(
-    '\n'.join(c) + '\n'
-)
-PY
-
+    # stable9 imports distro directly; some upstream requirements files
+    # do not declare it. Install that pure-Python package explicitly.
     "$VENV/bin/python" -m pip install \
-        --disable-pip-version-check \
-        --prefer-binary \
-        --only-binary=:all: \
-        -c "$STATE/zigbee-con-v23.txt" \
-        -r "$STATE/zigbee-req-v23.txt" ||
-        return 1
+        --disable-pip-version-check --no-deps distro || return 1
 
-    "$VENV/bin/python" -m pip check ||
-        return 1
-
-    "$VENV/bin/python" -c \
-        'import zigpy,cryptography,cffi,jsonschema' ||
-        return 1
+    # Hard validation: do not mark Zigbee installed on partial success.
+    "$VENV/bin/python" -m pip check || return 1
+    "$VENV/bin/python" - <<'PYTEST' || return 1
+import importlib
+modules = (
+    'cryptography', 'cffi', 'jsonschema', 'zigpy',
+    'z4d_certified_devices', 'distro',
+    'zigpy_znp', 'zigpy_deconz',
+)
+for module in modules:
+    importlib.import_module(module)
+print('Zigbee core Python imports: OK')
+PYTEST
 
     git -C "$DOMPLUG/Domoticz-Zigbee" \
-        submodule update --init --recursive ||
-        return 1
+        submodule update --init --recursive || return 1
 
-    configure_python_path ||
-        return 1
-
-    chmod 755 "$DOMPLUG/Domoticz-Zigbee/plugin.py"
-
+    configure_python_path || return 1
+    chmod 755 "$DOMPLUG/Domoticz-Zigbee/plugin.py" || return 1
     return 0
 }
 
 zigbee_safe() {
-    done_step zigbee &&
-        return 0
+    done_step zigbee && return 0
 
-    if (zigbee_install); then
+    if zigbee_install; then
         mark zigbee
         rm -f "$STATE/zigbee-error"
         msg "Zigbee függőségek rendben"
     else
         touch "$STATE/zigbee-error"
-        warn "Zigbee hiányos; Network+ folytatódik"
+        fail "A Zigbee függőségei hiányosak; a telepítés nem jelölhető sikeresnek. Lásd a fenti pip/import hibát."
     fi
 }
 
@@ -1578,22 +1572,20 @@ install_networkplus() {
 }
 
 # ==================================================
-# LuCI: "Check online for firmware upgrades" ablak kikapcsolása
+# Attended Sysupgrade login check
 # ==================================================
 
 disable_upgrade_check() {
-    # Csak akkor írunk, ha a felhasználó még nem válaszolt.
-    # Az érték (0 = kikapcsolt) a "No, disable checking" gomb
-    # által írt értékkel egyezik; ellenőrzés: uci show attendedsysupgrade
-    if [ -f /etc/config/attendedsysupgrade ] &&
-        [ -z "$(uci -q get attendedsysupgrade.client.login_check_for_upgrades)" ]; then
+    [ -f /etc/config/attendedsysupgrade ] || return 0
 
-        uci -q set attendedsysupgrade.client=client
-        uci set attendedsysupgrade.client.login_check_for_upgrades='0'
-        uci commit attendedsysupgrade
-    fi
+    current=$(uci -q get attendedsysupgrade.client.login_check_for_upgrades 2>/dev/null || true)
+    [ -z "$current" ] || return 0
 
-    return 0
+    # Respect existing user settings; only initialize an absent option.
+    uci -q get attendedsysupgrade.client >/dev/null 2>&1 || return 0
+    uci set attendedsysupgrade.client.login_check_for_upgrades='0' || return 1
+    uci commit attendedsysupgrade || return 1
+    msg "Attended Sysupgrade bejelentkezési frissítésellenőrzés: kikapcsolva"
 }
 
 # ==================================================
