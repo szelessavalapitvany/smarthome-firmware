@@ -1578,6 +1578,25 @@ install_networkplus() {
 }
 
 # ==================================================
+# LuCI: "Check online for firmware upgrades" ablak kikapcsolása
+# ==================================================
+
+disable_upgrade_check() {
+    # Csak akkor írunk, ha a felhasználó még nem válaszolt.
+    # Az érték (0 = kikapcsolt) a "No, disable checking" gomb
+    # által írt értékkel egyezik; ellenőrzés: uci show attendedsysupgrade
+    if [ -f /etc/config/attendedsysupgrade ] &&
+        [ -z "$(uci -q get attendedsysupgrade.client.login_check_for_upgrades)" ]; then
+
+        uci -q set attendedsysupgrade.client=client
+        uci set attendedsysupgrade.client.login_check_for_upgrades='0'
+        uci commit attendedsysupgrade
+    fi
+
+    return 0
+}
+
+# ==================================================
 # Complete SmartHome installation
 # ==================================================
 
@@ -1647,6 +1666,8 @@ install_stack() {
 
     uci set luci.main.lang=hu
     uci commit luci
+
+    disable_upgrade_check
 
     check_domoticz
 
