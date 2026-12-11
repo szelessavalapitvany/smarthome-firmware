@@ -1,9 +1,11 @@
+
 # Szélessáv SmartHome – OpenWrt Made Easy / OpenWrt egyszerűen
 
-**Professional network protection, convenient Internet access, and smart home automation – in one router.**  
-**Professzionális hálózatvédelem, kényelmes internethasználat és intelligens otthon – egyetlen routerben.**
+**Professional networking, network security and local smart home automation – in one router.**
 
-[**English**](#english) · [**Magyar**](#magyar) · [**Download firmware / Firmware letöltése**](#firmware-letöltések--firmware-downloads) · [**GitHub Releases**](https://github.com/szelessavalapitvany/smarthome-firmware/releases/tag/openwrt-25)
+**Professzionális hálózatkezelés, hálózatvédelem és helyben működő intelligens otthon – egyetlen routerben.**
+
+[English](#english) · [Magyar](#magyar) · [Installation](#installation) · [Telepítés](#telepites) · [OpenWrt ONE firmware](#openwrt-one-firmware) · [GitHub Releases](https://github.com/szelessavalapitvany/smarthome-firmware/releases)
 
 ---
 
@@ -13,185 +15,537 @@
 
 ## OpenWrt made easy – without limiting your options
 
-**OpenWrt** is a powerful open-source router operating system offering detailed configuration of routing, firewalls, wireless networks, VPNs, DNS, access rules, and many other services. That flexibility is valuable, but it can also make initial setup challenging.
+**Szélessáv SmartHome is an automated installer that transforms a compatible OpenWrt router into a professionally configured network device and a complete local smart home platform.**
 
-**Szélessáv SmartHome** makes these capabilities more accessible **without removing the advanced OpenWrt settings**. The original LuCI administration interface and command-line access remain available for experienced users. At the same time, preconfigured services and purpose-built management pages help people who are new to OpenWrt or simply prefer not to configure everything manually.
+OpenWrt provides outstanding flexibility, advanced networking capabilities and access to a wide range of open-source software. However, installing, configuring and integrating multiple services can require considerable technical knowledge and time.
 
-The router can also become a **local Domoticz smart home controller**, bringing network security, convenient Internet access, presence detection, heating and cooling, hot water, shading, irrigation, and energy management together in one device.
+Our goal is to make these capabilities accessible without restricting the original functionality of OpenWrt.
+
+The installer automatically prepares the required storage, installs software packages, configures supporting services and integrates our custom management interfaces and automation applications.
+
+After installation, users can focus on configuring their own network and smart home devices instead of manually assembling the software environment.
+
+**We simplify the use of OpenWrt, not its capabilities.**
 
 ![Szélessáv SmartHome OpenWrt dashboard](docs/01-openwrt-dashboard.png)
 
-## What is included beyond standard OpenWrt?
+## Two installation options
 
-### Network+ – simpler networking tasks
+The same Szélessáv SmartHome platform is available through two installation methods.
 
-The custom **Network+** pages simplify common tasks while retaining OpenWrt's full configuration capabilities.
+| Feature | Universal installer | OpenWrt ONE firmware |
+|---|---|---|
+| Target hardware | Compatible OpenWrt routers | OpenWrt ONE only |
+| Installation method | Automated shell script | Prebuilt firmware image |
+| External USB storage | Required | Not required |
+| OpenWrt 25 or later | Required, automatic upgrade supported | Included |
+| Network+ | Yes | Yes |
+| WireGuard VPN | Yes | Yes |
+| Network-wide advertising filtering | Yes | Yes |
+| Network presence detection | Yes | Yes |
+| Domoticz | Yes | Yes |
+| Mosquitto MQTT | Yes | Yes |
+| Custom automation plugins | Yes | Yes |
+| Hungarian / English starter database | Yes | Yes |
+| Custom OpenWrt and Domoticz themes | Yes | Yes |
+| Zigbee software environment | Yes, on supported hardware | Yes |
+| Zigbee integration logging | Available | Disabled to save storage |
+| Zigbee USB coordinator | External adapter required | Connect directly to the available USB port |
 
-| Feature | What it provides |
+The universal installer is the primary installation method.
+
+Prebuilt Szélessáv SmartHome firmware images are provided exclusively for OpenWrt ONE.
+
+There is no longer a need to select between separate networking, smart home or Zigbee firmware editions.
+
+---
+
+<a id="installation"></a>
+
+## Installation
+
+### Requirements
+
+- A router supported by OpenWrt.
+- OpenWrt 25 or a later compatible release.
+- Sufficient CPU performance and RAM.
+- A USB port supporting external storage.
+- An external USB HDD or SSD.
+- Working Internet access.
+- Root access via SSH.
+- Availability of the required software packages for the router architecture.
+
+The installer is not restricted to a predefined list of router models.
+
+Any suitable OpenWrt router may be used, provided that its hardware resources and software compatibility are sufficient.
+
+External storage increases the available filesystem capacity, but does not increase physical RAM or CPU performance.
+
+OpenWrt supported hardware:
+
+https://openwrt.org/toh/start
+
+### Older OpenWrt versions
+
+The SmartHome software environment requires OpenWrt 25 or a later compatible release.
+
+If an older OpenWrt version is installed, you have two options:
+
+1. Upgrade the router manually to a compatible OpenWrt release before running the installer.
+2. Allow the SmartHome installer to perform the required firmware upgrade automatically.
+
+The installer checks the installed OpenWrt version and, when necessary and supported, upgrades the operating system while preserving the existing configuration.
+
+Automatic upgrades from OpenWrt 22 and 23 have been tested.
+
+The upgrade requires a compatible firmware image for the actual router model. Device-specific configuration changes between OpenWrt releases may still require manual adjustments.
+
+Always back up your existing configuration before installation.
+
+### External storage
+
+Connect an external USB HDD or SSD before starting the installer.
+
+The installer prepares the required external storage and configures extroot, allowing OpenWrt to use the external drive for its writable system filesystem.
+
+Manual partitioning, filesystem creation and extroot configuration are normally unnecessary.
+
+A reliable USB SSD or HDD is recommended for continuous operation.
+
+Ordinary USB flash drives are not recommended as permanent system disks because frequent filesystem, database and logging operations may cause premature wear.
+
+> [!WARNING]
+> Storage preparation may erase existing data. Back up the entire drive before connecting it to the router for installation.
+>
+> Once configured as extroot, the external storage becomes part of the operating system and must not be disconnected while the router is running.
+
+If the router has only one USB port, a compatible USB hub may be required to connect both the external storage and a Zigbee coordinator.
+
+### Download and run the installer
+
+Connect to the router via SSH as root.
+
+Download the installer directly from GitHub:
+
+```sh
+wget -O /tmp/smarthome_install.sh https://raw.githubusercontent.com/szelessavalapitvany/smarthome-firmware/main/OpenWrt_25/smarthome_install_router.sh
+```
+
+Make the installer executable:
+
+```sh
+chmod +x /tmp/smarthome_install.sh
+```
+
+Start the installation:
+
+```sh
+/tmp/smarthome_install.sh
+```
+
+The installer handles the remaining installation steps automatically.
+
+> [!CAUTION]
+> **Do not interrupt the installation process.**
+>
+> On older or less powerful routers, the complete installation may take 30–40 minutes or longer.
+>
+> The router may automatically reboot several times during installation.
+>
+> - Do not switch off the router.
+> - Do not disconnect its power supply.
+> - Do not remove the external USB storage.
+> - Do not manually reboot the router.
+> - Do not start another installer instance.
+>
+> Temporary loss of SSH, Internet access or the web interface is normal during reboot and configuration.
+>
+> The installation process automatically resumes after the required reboots.
+>
+> Please allow the entire installation process to complete.
+
+### What the installer does
+
+The automated installation process includes:
+
+1. Detection of the installed OpenWrt version and hardware environment.
+2. OpenWrt firmware upgrade when required and supported.
+3. Preparation of external storage.
+4. Configuration of extroot.
+5. Installation of required OpenWrt packages.
+6. Installation of networking and security services.
+7. Installation of Szélessáv management interfaces.
+8. Installation of Domoticz and Mosquitto MQTT.
+9. Installation of Python and Zigbee dependencies.
+10. Installation of custom automation plugins.
+11. Installation of the selected language starter database.
+12. Installation of custom OpenWrt and Domoticz themes.
+13. Configuration of supporting services and system startup.
+14. Automatic continuation after required reboots.
+
+The installer uses the official OpenWrt package repositories and the Szélessáv GitHub repositories.
+
+---
+
+## Installed software and technical components
+
+The installer provides an integrated, preconfigured environment rather than simply downloading individual applications.
+
+The following tables describe the main components and their purpose.
+
+Package names and dependencies may vary according to the installed OpenWrt release and hardware architecture.
+
+### Networking and security
+
+| Component | Purpose |
 |---|---|
-| **WireGuard VPN** | Server and client management, client creation, renaming, enable/disable, removal, configuration export, and QR-code setup. |
-| **Remote access** | Separate control of Internet-side access to LuCI, SSH, and Domoticz. |
-| **Guest Wi-Fi** | Easy management of an isolated guest wireless network. |
-| **Managed Wi-Fi** | A dedicated wireless network with **time-based and content-based Internet access controls**, also suitable for parental supervision. |
+| OpenWrt | Linux-based router operating system |
+| LuCI | Original OpenWrt web administration interface |
+| Szélessáv OpenWrt Theme | Custom LuCI appearance and integrated menu |
+| Network+ | Simplified network configuration |
+| WireGuard | Encrypted VPN connections |
+| luci-proto-wireguard | Native LuCI WireGuard configuration |
+| qrencode | VPN client configuration QR codes |
+| ddns-scripts | Dynamic DNS update service |
+| ddns-scripts-services | DDNS provider definitions |
+| luci-app-ddns | Dynamic DNS management |
+| ipdns.hu configuration | Additional Hungarian DDNS provider support |
+| banIP | IP-based network traffic filtering |
+| luci-app-banip | banIP management interface |
+| Domoticz banIP Filter | Processing Domoticz access events for IP-based protection |
+| adblock-fast | Network-wide DNS-based advertising filtering |
+| luci-app-adblock-fast | Advertising filtering management |
+| OpenWrt Presence | Local network-based presence detection |
+| Access Points | Configuration of additional access points for presence detection |
+| curl / libcurl | Network and API communication |
+| CA certificates / CA bundle | Trusted certificate authorities for encrypted connections |
+| bind-host | DNS lookups and diagnostics |
+| iputils-ping | Network connectivity diagnostics |
+| Connection tracking modules | Connection tracking and firewall support |
+| NAT helper modules | Additional protocol support |
 
-**WireGuard VPN management**
+### Storage and system administration
+
+| Component | Purpose |
+|---|---|
+| block-mount | Filesystem mounting and automatic mounting |
+| kmod-usb-storage | USB storage support |
+| kmod-usb-storage-uas | USB Attached SCSI support |
+| USB controller modules | Hardware-specific USB support |
+| kmod-fs-ext4 | EXT4 filesystem support |
+| e2fsprogs | EXT filesystem creation and maintenance |
+| fdisk | Disk partition management |
+| usbutils | USB device identification |
+| nano | Command-line text editor |
+| jq | JSON processing |
+| LuCI package management | Installation and management of additional software |
+| Extroot configuration | External writable system filesystem |
+| Installation startup services | Automatic installation continuation after reboot |
+
+### Smart home infrastructure
+
+| Component | Purpose |
+|---|---|
+| Domoticz | Local smart home automation platform |
+| Mosquitto | Local MQTT message broker |
+| luci-app-mosquitto | MQTT service configuration |
+| Python 3 | Runtime environment for Python-based plugins |
+| Domoticz starter database | Prepared Hungarian or English configuration |
+| Szélessáv Light | Custom light Domoticz theme |
+| Szélessáv Dark | Custom dark Domoticz theme |
+| HTML Viewers | Custom automation dashboards and management interfaces |
+| MemoryLogging | Periodic system resource monitoring |
+| Supporting Python libraries | Plugin and device communication dependencies |
+
+### Zigbee environment
+
+The integrated Zigbee environment uses the Domoticz Zigbee integration and its supporting Python libraries.
+
+| Component | Purpose |
+|---|---|
+| Domoticz-Zigbee | Zigbee device integration with Domoticz |
+| zigpy | Python-based Zigbee framework |
+| zigpy-znp | Texas Instruments coordinator support |
+| bellows | Silicon Labs coordinator support |
+| zigpy-deconz | deCONZ coordinator support |
+| zigpy-blz | Additional coordinator communication support |
+| z4d-certified-devices | Zigbee device definitions |
+| cryptography | Cryptographic operations |
+| Cryptodome | Additional cryptographic functions |
+| pyserial | Serial communication |
+| kmod-usb-acm | USB ACM communication |
+| kmod-usb-serial | USB serial communication |
+| kmod-usb-serial-cp210x | CP210x USB serial adapters |
+| Supporting Python dependencies | Zigbee framework runtime requirements |
+
+A compatible physical Zigbee coordinator is required.
+
+The coordinator must be configured in Domoticz before Zigbee devices can be paired.
+
+---
+
+## Network+ – professional networking made easy
+
+Network+ is our custom LuCI management interface for frequently used networking tasks.
+
+The original OpenWrt configuration interface remains available without restrictions.
+
+| Feature | Capabilities |
+|---|---|
+| Own Wi-Fi | Wireless network names, passwords and basic configuration |
+| Guest Wi-Fi | Isolated guest network management |
+| Managed Wi-Fi | Time-based and content-based Internet access control |
+| WireGuard VPN | Prepared server configuration and client management |
+| Remote access | Separate WAN access controls for LuCI, SSH and Domoticz |
+
+### WireGuard VPN
+
+The WireGuard service and its custom management interface are installed and prepared for use.
+
+Features include:
+
+- VPN client creation.
+- Automatic cryptographic key generation.
+- Client renaming.
+- Client enable and disable.
+- Client removal.
+- Configuration export.
+- Mobile configuration using QR codes.
+- Dynamic DNS integration.
+
+An externally reachable VPN endpoint is required for remote access. ISP NAT or CGNAT may require additional network configuration.
 
 ![WireGuard VPN management](docs/03-wireguard-vpn.png)
 
-**Remote access**
+### Remote access
+
+Separate management of Internet-side access to:
+
+- OpenWrt LuCI.
+- SSH.
+- Domoticz.
+
+Direct Internet access to management interfaces is not recommended. Use WireGuard VPN whenever possible.
 
 ![Remote access settings](docs/04-remote-access.png)
 
-**Guest Wi-Fi**
+### Guest Wi-Fi
+
+An isolated wireless network for visitors, providing Internet access without unnecessary access to private network resources.
 
 ![Guest Wi-Fi settings](docs/05-guest-wifi.png)
 
-**Managed Wi-Fi – schedule and content controls**
+### Managed Wi-Fi
+
+Dedicated wireless networks with configurable Internet access schedules and DNS-based content filtering.
+
+Suitable for families, children, small offices and other user groups.
 
 ![Managed Wi-Fi settings](docs/06-managed-wifi.png)
 
-### Security and convenience
+Project:
 
-- **OpenWrt firewall:** all detailed routing and access rules remain available.
-- **Adblock-fast:** network-wide DNS-based advertising and tracking filtering.
-- **BanIP:** support for IP-based traffic filtering.
-- **DDNS and name resolution:** support for dynamic WAN addresses and network naming.
-- **Preinstalled management and diagnostic utilities** for administration and troubleshooting.
-- **Hungarian and English editions** with matching language configuration and Domoticz starter databases.
+https://github.com/szelessavalapitvany/openwrt-networkplus
 
-OpenWrt, WireGuard, Adblock-fast, BanIP, and Domoticz are independent open-source projects. Our contribution is their **integration, preconfiguration, and purpose-built management and automation modules**. Effective security also depends on appropriate configuration and continued maintenance.
+## Network security and convenient Internet access
 
-### Presence detection built into the router
+The installed environment includes:
 
-The router can monitor the presence of configured devices on the local network and provide that information to home automation rules. Presence can influence heating and cooling modes, shutters, lights, or other electrical loads, without requiring a separate cloud-based presence hub. Accuracy depends on the network behavior and availability of monitored devices.
+- OpenWrt firewall configuration.
+- Adblock-fast network-wide advertising and tracking filtering.
+- banIP network protection.
+- Dynamic DNS services.
+- Prepared WireGuard VPN.
+- Network isolation and access management.
+- Network diagnostics and administration utilities.
+
+These services are installed with the required supporting components and management interfaces.
+
+User-specific configuration, activation, credentials and security policies may still be required.
+
+DNS-based filtering cannot block every advertisement or unwanted Internet resource.
+
+## Router-integrated presence detection
+
+The router can monitor the availability of configured devices on the local network.
+
+Presence information can be used by Domoticz automation applications to control:
+
+- Heating and cooling modes.
+- Energy-saving modes.
+- Shutters and blinds.
+- Lighting.
+- Other electrical devices.
+
+No separate GPS tracking application or mandatory cloud-based presence service is required.
+
+The system supports presence groups and additional wireless access points.
+
+Presence detection reflects network device availability and does not guarantee the physical presence of an individual.
 
 ![Presence detection integrated into the router](docs/07-presence-detection.png)
 
-## Integrated Domoticz and our automation modules
+Project:
 
-The platform integrates **Domoticz**, **MQTT services**, a prepared Hungarian/English starter database, **Szélessáv Light/Dark** themes, and our custom plugins.
+https://github.com/szelessavalapitvany/openwrt-presence
 
-| Area | Capabilities |
+---
+
+## Domoticz – integrated local smart home automation
+
+The installer prepares the complete Domoticz software environment.
+
+The following components are installed together:
+
+- Domoticz automation platform.
+- Mosquitto MQTT broker.
+- Python runtime and plugin dependencies.
+- Hungarian or English starter database.
+- Custom Szélessáv automation plugins.
+- HTML dashboards and management interfaces.
+- Plugin translation files.
+- Szélessáv Light and Dark themes.
+- Zigbee software environment on supported hardware.
+- System resource monitoring.
+
+There is no need to install these components manually after the SmartHome installation.
+
+The user only needs to integrate the actual physical devices and configure the required automation functions.
+
+### Custom automation plugins
+
+| Plugin | Main capabilities |
 |---|---|
-| **DSVT heating, cooling, and DHW** | Multi-zone control, presence-aware and predictive temperature management, heating/cooling modes, hybrid heat sources, and domestic hot water. |
-| **ASC shutters and blinds** | Shading automation based on light, indoor/outdoor temperatures, presence, and protective constraints. |
-| **Automatic watering** | Irrigation informed by soil moisture, rainfall, and weather information. |
-| **Presence Switch** | Presence-driven device switching and automation. |
-| **Solar Collector** | Solar thermal monitoring and data display. |
-| **Energy monitoring** | P1 meters, HomeWizard integration, and energy information. |
-| **EV charging** | Charging information and associated control features. |
-| **IR climate** | Integration of compatible air conditioners using infrared control. |
+| [DSVT](https://github.com/szelessavalapitvany/Domoticz-DSVT) | Intelligent heating, cooling, domestic hot water and buffer tank control. Up to 12 zones, predictive control, hybrid heat sources, virtual hydraulic separator, dew-point control and energy management. |
+| [ASC Shutter Controller](https://github.com/szelessavalapitvany/Domoticz-ASC-Shutter-Controller) | Automated shutters and blinds based on light intensity, temperature, presence and protective conditions. |
+| [JEK Presence Switch](https://github.com/szelessavalapitvany/Domoticz-JEK-Presence-Switch) | Presence-based device switching and automation. |
+| [Automatic Watering System](https://github.com/szelessavalapitvany/Domoticz-Automatic-Watering-System) | Irrigation control based on schedules, soil moisture, previous rainfall and weather forecasts. |
+| [Solar Collector](https://github.com/szelessavalapitvany/Domoticz-Solar-Collector) | Solar thermal collector and hot water system monitoring and control. |
+| [EV Charge Control](https://github.com/szelessavalapitvany/EV_Charge_Control) | Integration and control of compatible electric vehicle charging equipment. |
+| [IR Climate Controller](https://github.com/szelessavalapitvany/domoticz-ir-climate-controller) | Local infrared control of compatible air conditioners from multiple manufacturers. |
+| [ADA P1 Meter](https://github.com/szelessavalapitvany/ADA_P1_meter_for_Domoticz) | Electricity meter data integration through compatible P1 interfaces. |
+| [HomeWizard P1 Extended](https://github.com/szelessavalapitvany/HomeWizard-Wifi-p1-plugin-Extended) | Detailed electricity measurements, per-phase data, tariffs, monthly and annual energy balances, configurable settlement date and gas consumption data where available. |
 
-The project particularly targets **affordable retrofits for existing homes**, improved comfort, and lower energy consumption. Detailed plugin descriptions and interfaces belong to their [individual GitHub projects](https://github.com/szelessavalapitvany).
+Many of our plugins and their custom management interfaces are available in 16 languages.
 
-## Choosing an edition: BASE, NORMAL, or ZIGBEE
+The automation algorithms are already implemented. Users do not need to develop their own software to use the supported functions.
 
-**Once installation is complete, BASE provides the same core OpenWrt and Domoticz features as NORMAL.** The key difference is **how and where the additional components are installed**. ZIGBEE adds resource-intensive Zigbee integration.
+Individual device compatibility, system configuration and applicable electrical and mechanical safety requirements must still be considered.
 
-| Feature | BASE | NORMAL | ZIGBEE |
-|---|---|---|---|
-| OpenWrt, Network+, presence | Yes | Yes | Yes |
-| Domoticz and custom plugins | Installed automatically afterward | Preinstalled | Preinstalled |
-| External storage/extroot | Required for complete installation | Normally not needed | Normally not needed |
-| One-button full installation | Yes | Not required | Not required |
-| Zigbee integration | No | No | Yes |
-| Target hardware | Limited internal flash | Sufficient internal storage | Higher-capacity routers |
+### Local MQTT communication
 
-### BASE – complete installation at the press of a button
+Mosquitto provides local communication between Domoticz and compatible devices.
 
-**BASE** is intended for routers with limited internal flash storage. It is **not a reduced-function edition**: after the automated installation it provides the core features of NORMAL.
+Examples include:
 
-Connect suitable external storage and start the Szélessáv installation process. The system handles storage preparation, **extroot** configuration (using the external device for OpenWrt's writable filesystem), downloads the necessary software from GitHub, installs Domoticz and the plugins, and configures the supporting services.
+- Tasmota-based Wi-Fi devices.
+- ESP8266 and ESP32 devices.
+- Temperature and humidity sensors.
+- Smart relays.
+- Compatible electricity meters.
+- Other MQTT-enabled equipment.
 
-**No manual disk-partitioning, extroot, or Domoticz installation commands are required.** You will still need to customize your network and smart home devices afterward.
+### Local Zigbee integration
 
-> **Use an external HDD or SSD over USB**, preferably with reliable power. Ordinary USB flash drives are not recommended as continuously written system disks: frequent filesystem and database writes can cause premature failure. Storage preparation may erase existing data, so back up the drive first.
+The Zigbee software environment enables compatible devices from multiple manufacturers to communicate with Domoticz through a supported coordinator.
 
-![BASE one-button installation and extroot](docs/08-base-installer.png)
+Examples include:
 
-### NORMAL – ready-to-configure integrated system
+- Battery-powered temperature and humidity sensors.
+- Door and window sensors.
+- Motion sensors.
+- Smart thermostatic radiator valves.
+- Switches and buttons.
+- Smart sockets.
 
-**NORMAL** includes OpenWrt, Domoticz, MQTT services, the selected language database, Szélessáv plugins, and Light/Dark themes **directly in the firmware**. It is intended for routers with sufficient internal storage. After flashing, configure your network and automation devices.
+Separate manufacturer-specific gateways are not required for supported devices using local Zigbee integration.
 
-### ZIGBEE – optimized for higher-capacity routers
+### Custom themes
 
-**ZIGBEE** includes all NORMAL capabilities plus Domoticz-Zigbee and its Python dependencies. Because Zigbee adds substantial storage and runtime overhead, it is offered for higher-capacity devices such as **OpenWrt One** and **Dynalink DL-WRX36**.
+The installer integrates our custom OpenWrt theme and the two Domoticz themes.
 
-Components, especially the Zigbee integration, have been **optimized for router operation**. Unnecessarily verbose logging has been reduced to limit flash writes, log growth, and resource overhead while retaining useful diagnostics. A compatible Zigbee radio adapter is required.
+- [Szélessáv OpenWrt Theme](https://github.com/szelessavalapitvany/OpenWrt-Szelessav-Theme)
+- [Szélessáv Light and Dark Domoticz Themes](https://github.com/szelessavalapitvany/Domoticz-Szelessav-Themes)
 
-<a id="firmware-letöltések--firmware-downloads"></a>
+### System resource monitoring
 
-## Firmware downloads / Firmware letöltések
+The MemoryLogging utility records:
 
-**[Complete OpenWrt 25 release / Teljes OpenWrt 25 kiadás](https://github.com/szelessavalapitvany/smarthome-firmware/releases/tag/openwrt-25)**  
-**[SHA256 checksums / Ellenőrzőösszegek](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/SHA256SUMS)**
+- Available OpenWrt memory.
+- Available storage space.
+- Domoticz memory consumption.
 
-Choose a firmware image matching the exact router model and hardware revision. **Factory** images are for device-specific initial installation procedures; **Sysupgrade** images are generally for updating existing OpenWrt installations. These images **are not interchangeable**. Always follow device-specific instructions.
+The starter database includes the corresponding Domoticz virtual devices, allowing historical resource usage to be monitored directly from the automation interface.
 
-*A router pontos típusa és hardververziója alapján válassz firmware-t. A Factory és a Sysupgrade fájlok nem felcserélhetők; mindig kövesd az adott eszköz telepítési útmutatóját.*
+---
 
-### 1. OpenWrt One — ZIGBEE
+## First steps after installation
 
-Full system with Zigbee support. / Teljes rendszer Zigbee-támogatással.
+Open the router's LuCI interface using its existing local IP address.
 
-- **Sysupgrade:** [HU](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-mediatek-filogic-openwrt_one-squashfs-sysupgrade-ZIGBEE-HU.itb) · [EN](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-mediatek-filogic-openwrt_one-squashfs-sysupgrade-ZIGBEE-EN.itb)
+For a new installation with default network settings, this is generally:
 
-*For initial installation, follow the OpenWrt One procedure; this release provides sysupgrade images. / Első telepítéshez kövesd az OpenWrt One megfelelő eljárását.*
+```text
+http://192.168.1.1
+```
 
-### 2. ASUS RT-AC65P — NORMAL
+The Domoticz interface is available on port 8080:
 
-- **Factory:** [HU](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-ramips-mt7621-asus_rt-ac65p-squashfs-factory-NORMAL-HU.bin) · [EN](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-ramips-mt7621-asus_rt-ac65p-squashfs-factory-NORMAL-EN.bin)
-- **Sysupgrade:** [HU](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-ramips-mt7621-asus_rt-ac65p-squashfs-sysupgrade-NORMAL-HU.bin) · [EN](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-ramips-mt7621-asus_rt-ac65p-squashfs-sysupgrade-NORMAL-EN.bin)
+```text
+http://192.168.1.1:8080
+```
 
-### 3. Linksys WRT3200ACM — NORMAL
+If an existing configuration has been preserved, use the router's actual local IP address instead.
 
-- **Factory:** [HU](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-mvebu-cortexa9-linksys_wrt3200acm-squashfs-factory-NORMAL-HU.img) · [EN](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-mvebu-cortexa9-linksys_wrt3200acm-squashfs-factory-NORMAL-EN.img)
-- **Sysupgrade:** [HU](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-mvebu-cortexa9-linksys_wrt3200acm-squashfs-sysupgrade-NORMAL-HU.bin) · [EN](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-mvebu-cortexa9-linksys_wrt3200acm-squashfs-sysupgrade-NORMAL-EN.bin)
+### Initial configuration
 
-### 4. Dynalink DL-WRX36 — ZIGBEE
+1. Verify the router administrator password.
+2. Verify Internet connectivity.
+3. Configure or verify wireless networks.
+4. Configure the required Network+ services.
+5. Verify DDNS and WireGuard settings if remote access is required.
+6. Open Domoticz and configure user authentication.
+7. Verify timezone and geographical location.
+8. Connect and configure the required physical devices.
+9. Configure the Zigbee coordinator if applicable.
+10. Assign devices to the desired automation plugins.
 
-- **Factory:** [HU](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-qualcommax-ipq807x-dynalink_dl-wrx36-squashfs-factory-ZIGBEE-HU.ubi) · [EN](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-qualcommax-ipq807x-dynalink_dl-wrx36-squashfs-factory-ZIGBEE-EN.ubi)
-- **Sysupgrade:** [HU](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-qualcommax-ipq807x-dynalink_dl-wrx36-squashfs-sysupgrade-ZIGBEE-HU.bin) · [EN](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-qualcommax-ipq807x-dynalink_dl-wrx36-squashfs-sysupgrade-ZIGBEE-EN.bin)
+A freshly installed OpenWrt router may have Wi-Fi disabled by default. Use a wired Ethernet connection for initial setup.
 
-### 5. Linksys WRT1200AC — NORMAL
+The system can be used exclusively as a router, an energy monitoring platform, a heating controller or a complete smart home system.
 
-- **Factory:** [HU](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-mvebu-cortexa9-linksys_wrt1200ac-squashfs-factory-NORMAL-HU.img) · [EN](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-mvebu-cortexa9-linksys_wrt1200ac-squashfs-factory-NORMAL-EN.img)
-- **Sysupgrade:** [HU](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-mvebu-cortexa9-linksys_wrt1200ac-squashfs-sysupgrade-NORMAL-HU.bin) · [EN](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-mvebu-cortexa9-linksys_wrt1200ac-squashfs-sysupgrade-NORMAL-EN.bin)
+There is no requirement to use every installed automation function.
 
-### 6. Xiaomi Mi Router 3G — NORMAL
+---
 
-- **Sysupgrade:** [HU](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-ramips-mt7621-xiaomi_mi-router-3g-squashfs-sysupgrade-NORMAL-HU.bin) · [EN](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-ramips-mt7621-xiaomi_mi-router-3g-squashfs-sysupgrade-NORMAL-EN.bin)
-- **kernel1:** [HU](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-ramips-mt7621-xiaomi_mi-router-3g-squashfs-kernel1-NORMAL-HU.bin) · [EN](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-ramips-mt7621-xiaomi_mi-router-3g-squashfs-kernel1-NORMAL-EN.bin)
-- **rootfs0:** [HU](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-ramips-mt7621-xiaomi_mi-router-3g-squashfs-rootfs0-NORMAL-HU.bin) · [EN](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-ramips-mt7621-xiaomi_mi-router-3g-squashfs-rootfs0-NORMAL-EN.bin)
+## Local operation and open-source development
 
-*The `kernel1` and `rootfs0` files are intended for specific installation procedures, not general factory flashing. / A `kernel1` és `rootfs0` fájlok speciális telepítési eljáráshoz tartoznak.*
+Szélessáv SmartHome combines professional networking and local automation on a single hardware platform.
 
-### 7. D-Link DIR-860L B1 — BASE
+The main advantages are:
 
-- **Factory:** [HU](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-ramips-mt7621-dlink_dir-860l-b1-squashfs-factory-BASE-HU.bin) · [EN](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-ramips-mt7621-dlink_dir-860l-b1-squashfs-factory-BASE-EN.bin)
-- **Sysupgrade:** [HU](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-ramips-mt7621-dlink_dir-860l-b1-squashfs-sysupgrade-BASE-HU.bin) · [EN](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-ramips-mt7621-dlink_dir-860l-b1-squashfs-sysupgrade-BASE-EN.bin)
+- No mandatory proprietary cloud platform for supported local functions.
+- No mandatory Szélessáv software subscription.
+- Local storage of measurement and automation data.
+- Compatibility with devices from different manufacturers.
+- Reuse of existing routers and building equipment.
+- Customizable automation algorithms.
+- Independent maintenance and development possibilities.
+- Reduced need for separate always-on controller hardware.
 
-## First-time setup for new OpenWrt users
+Internet-dependent features such as weather forecasts, software downloads, DDNS and remote access still require appropriate Internet connectivity.
 
-**On a fresh installation with default settings, Wi-Fi starts disabled. Initial setup requires a wired Ethernet connection.**
+OpenWrt, Domoticz, Mosquitto, WireGuard and other integrated components are independent open-source projects.
 
-1. Connect your computer by Ethernet to a **LAN port** on the router. Enable automatic IP configuration (DHCP) on the computer.
-2. Start the router and open **http://192.168.1.1** in a browser.
-3. Sign in as **`root`**. On a fresh default configuration, no administrator password has been set yet.
-4. **Set a strong, unique administrator password immediately.** Go to **System → Administration** in LuCI.
-5. Open **Network → Wireless**, choose your SSID, configure strong wireless security and password, and enable the Wi-Fi network.
-6. Verify Internet connectivity. Depending on your provider, WAN may work with DHCP or require PPPoE or other settings.
-7. Configure Network+ and your smart home devices. For **BASE**, connect an HDD/SSD and run the automated installer from the Szélessáv interface.
+Our contribution is their integration, preconfiguration, custom management interfaces and intelligent automation applications.
 
-**Note:** an upgrade that preserves previous settings may retain the prior address, password, and Wi-Fi configuration. Always back up configuration and use only the correct firmware image and device-specific flashing instructions.
+### Project information
 
-## Project and source code
-
-- [Szélessáv Műhely](https://www.szelessavmuhely.hu/en/)
-- [Firmware Releases](https://github.com/szelessavalapitvany/smarthome-firmware/releases)
-- [OpenWrt 25 installer and HU/EN starter databases](OpenWrt_25/)
-- [Szélessáv Light / Dark themes](https://github.com/szelessavalapitvany/Domoticz-Szelessav-Themes)
-- [Szélessáv GitHub projects](https://github.com/szelessavalapitvany)
+- [Szélessáv Műhely – English documentation](https://www.szelessavmuhely.hu/en/)
+- [Installer and starter databases](OpenWrt_25/)
+- [All Szélessáv GitHub projects](https://github.com/szelessavalapitvany)
+- [OpenWrt](https://openwrt.org/)
+- [Domoticz](https://www.domoticz.com/)
 
 ---
 
@@ -199,148 +553,668 @@ Full system with Zigbee support. / Teljes rendszer Zigbee-támogatással.
 
 # Magyar
 
-## OpenWrt egyszerűen – a szabadság megtartásával
+## OpenWrt egyszerűen – kompromisszumok nélkül
 
-Az **OpenWrt** professzionális, nyílt forráskódú router-operációs rendszer. Részletesen szabályozható hálózati funkciókat biztosít: tűzfalat, vezetékes és vezeték nélküli hálózatokat, VPN-t, névfeloldást, hozzáférés-vezérlést és számos további szolgáltatást. Ez a rugalmasság azonban kezdők számára bonyolult is lehet.
+**A Szélessáv SmartHome egy automatikus telepítőprogram, amely egy megfelelő OpenWrt routerből professzionális hálózati eszközt és teljes értékű, helyben működő okosotthon-központot alakít ki.**
 
-A **Szélessáv SmartHome** célja nem az OpenWrt funkcióinak elvétele vagy elrejtése, hanem **a használatuk egyszerűbbé tétele**. Az eredeti LuCI-felület és a részletes, haladó beállítások megmaradnak, miközben előre konfigurált szolgáltatásokkal és saját fejlesztésű kezelőfelületekkel segítjük azokat is, akik nem hálózati szakemberek, vagy nem szeretnének minden beállítást kézzel elvégezni.
+Az OpenWrt rendkívül rugalmas hálózati operációs rendszer, amely professzionális hálózati funkciókat és számos nyílt forráskódú szoftver használatát teszi lehetővé. A különböző szolgáltatások telepítése, konfigurálása és összehangolása azonban jelentős műszaki ismereteket és időráfordítást igényelhet.
 
-A router egyúttal helyben működő **Domoticz okosotthon-központ** is lehet: fűtés, hűtés, melegvíz, árnyékolás, öntözés, energiafigyelés és számos további automatizálás egyetlen eszközben. A megfelelő routerhez előkészített firmware-ekkel nem kell a teljes rendszert külön összeszerelni és konfigurálni.
+Célunk, hogy ezeket a lehetőségeket az OpenWrt eredeti funkcionalitásának korlátozása nélkül tegyük elérhetőbbé.
+
+A telepítőprogram automatikusan előkészíti a szükséges háttértárat, telepíti a szoftvercsomagokat, konfigurálja a háttérszolgáltatásokat, valamint integrálja saját fejlesztésű kezelőfelületeinket és automatizálási alkalmazásainkat.
+
+A telepítés után a felhasználó a szoftverkörnyezet kézi összeállítása helyett saját hálózatának és okosotthon-eszközeinek beállítására koncentrálhat.
+
+**Nem az OpenWrt képességeit egyszerűsítjük le, hanem az OpenWrt használatát.**
 
 ![Szélessáv SmartHome OpenWrt kezelőfelület](docs/01-openwrt-dashboard.png)
 
-## Mit adunk hozzá az alap OpenWrt-hez?
+## Két telepítési lehetőség
 
-### Hálózat+ – egyszerűbb beállítások
+Ugyanaz a Szélessáv SmartHome szoftverkörnyezet két különböző telepítési módszerrel érhető el.
 
-Az egyedileg fejlesztett **Hálózat+ (Network+)** menü összetett feladatokhoz biztosít könnyebben kezelhető felületeket, miközben az OpenWrt eredeti beállítási lehetőségei is elérhetők.
+| Jellemző | Egységes telepítő | OpenWrt ONE firmware |
+|---|---|---|
+| Célhardver | Kompatibilis OpenWrt routerek | Kizárólag OpenWrt ONE |
+| Telepítési mód | Automatikus shell script | Előre elkészített firmware |
+| Külső USB-háttértár | Szükséges | Nem szükséges |
+| OpenWrt 25 vagy újabb | Szükséges, automatikus frissítés támogatott | Beépítve |
+| Hálózat+ | Igen | Igen |
+| WireGuard VPN | Igen | Igen |
+| Hálózati reklámblokkolás | Igen | Igen |
+| Hálózati jelenlétérzékelés | Igen | Igen |
+| Domoticz | Igen | Igen |
+| Mosquitto MQTT | Igen | Igen |
+| Saját automatizálási pluginok | Igen | Igen |
+| Magyar / angol alapadatbázis | Igen | Igen |
+| Saját OpenWrt és Domoticz témák | Igen | Igen |
+| Zigbee szoftverkörnyezet | Igen, támogatott hardveren | Igen |
+| Zigbee integráció naplózása | Elérhető | Tárhelytakarékosság miatt kikapcsolva |
+| Zigbee USB-koordinátor | Külső adapter szükséges | Közvetlenül a szabad USB-portba csatlakoztatható |
 
-| Funkció | Mit tesz egyszerűbbé? |
-|---|---|
-| **WireGuard VPN** | VPN-szerver és kliensek kezelése, új kliens létrehozása, átnevezése, tiltása és törlése, konfigurációexport és QR-kódos csatlakozás. |
-| **Távoli hozzáférés** | A LuCI, az SSH és a Domoticz internet felőli elérésének külön-külön szabályozása. |
-| **Vendég-Wi-Fi** | A belső hálózattól elkülönített vendéghálózat egyszerű létrehozása és kezelése. |
-| **Szabályozott Wi-Fi** | Külön Wi-Fi-hálózat az internethozzáférés **idejének és tartalmának** szabályozására; gyermekfelügyeletre is alkalmas. |
+Az elsődleges telepítési módszer az egységes automatikus telepítőprogram.
 
-**WireGuard VPN-kezelő**
+Előre elkészített Szélessáv SmartHome firmware-t kizárólag az OpenWrt ONE routerhez biztosítunk.
 
-![WireGuard VPN kezelőfelület](docs/03-wireguard-vpn.png)
-
-**Távoli hozzáférés**
-
-![Távoli hozzáférés kezelése](docs/04-remote-access.png)
-
-**Vendég-Wi-Fi**
-
-![Vendég-Wi-Fi beállításai](docs/05-guest-wifi.png)
-
-**Szabályozott Wi-Fi – időbeli és tartalmi korlátozás**
-
-![Szabályozott Wi-Fi beállításai](docs/06-managed-wifi.png)
-
-### Biztonság és kényelmi szolgáltatások
-
-- **OpenWrt tűzfal:** a részletes hálózati szabályok és elkülönített hálózatok lehetősége megmarad.
-- **Adblock-fast:** DNS-szintű reklám- és követésblokkolás az otthoni hálózaton.
-- **BanIP:** IP-alapú forgalomszűréshez használható védelem.
-- **DDNS és névfeloldás:** a változó internetkapcsolati címek és a hálózati névkezelés támogatása.
-- **Előre telepített diagnosztikai és karbantartó eszközök:** a router kezelése és hibakeresése egyszerűbbé válik.
-- **Magyar és angol kiadások:** megfelelő nyelvi beállítások és Domoticz-alapadatbázis.
-
-A fenti nyílt forráskódú csomagok nem mind saját fejlesztések; a hozzáadott értéket az **integrációjuk, előkonfigurálásuk és a saját kezelőmodulok** jelentik. A hálózatbiztonság a helyes beállításoktól és a rendszeres frissítéstől is függ.
-
-### Routerbe integrált jelenlétkezelés
-
-A router a helyi hálózaton beállított eszközök jelenlétét figyelve közvetlenül szolgáltathat információt az otthonautomatizálás számára. Ez használható például fűtési és hűtési üzemmódok, árnyékolás, világítás vagy egyéb fogyasztók jelenlétfüggő vezérlésére.
-
-A jelenlétkezeléshez nincs szükség külön, felhőalapú központra. A hálózati eszközök elérhetősége természetesen befolyásolhatja a jelenlétérzékelés pontosságát.
-
-![Routerbe integrált jelenlétkezelés](docs/07-presence-detection.png)
-
-## Domoticz – helyi okosotthon-vezérlés
-
-A Szélessáv SmartHome a **Domoticz** rendszert, az **MQTT-kommunikációt**, a magyar/angol alapadatbázist, a **Szélessáv Light/Dark** témákat és a saját fejlesztésű pluginokat integrálja.
-
-| Terület | Funkciók |
-|---|---|
-| **DSVT hűtés-fűtés és HMV** | Többzónás, jelenlétfüggő és előrelátó hőmérséklet-szabályozás, fűtés/hűtés módváltás, hibrid hőtermelők és használati melegvíz kezelése. |
-| **ASC redőny- és rolóvezérlés** | Árnyékolás fényerő, hőmérséklet, jelenlét és védelmi feltételek alapján. |
-| **Automatikus öntözés** | Öntözési automatizálás talajnedvesség, csapadékadatok és időjárási információk felhasználásával. |
-| **Jelenlétkapcsoló** | Jelenlétállapotra épülő kapcsolások és automatizálások. |
-| **Napkollektor** | Napkollektoros rendszer felügyelete és adatainak megjelenítése. |
-| **Energiafigyelés** | P1 fogyasztásmérők, HomeWizard-integráció és energiaadatok. |
-| **Elektromosautó-töltés** | Töltési információk és a kapcsolódó vezérlési funkciók. |
-| **IR klímavezérlés** | Kompatibilis klímák integrálása infravörös vezérléssel. |
-
-A cél különösen **meglévő családi házak utólagos automatizálása**, a komfort növelése és az energiafelhasználás csökkentése. A részletes modulismertetők és kezelőfelületek a saját [GitHub-projektoldalakon](https://github.com/szelessavalapitvany) találhatók.
-
-## BASE, NORMAL vagy ZIGBEE?
-
-**A BASE telepítés után ugyanazt az alapvető OpenWrt + Domoticz szolgáltatáskészletet nyújtja, mint a NORMAL.** A két változat elsősorban abban különbözik, **hová és milyen módszerrel** települ a rendszer. A ZIGBEE ezen felül helyi Zigbee-integrációt tartalmaz.
-
-| Jellemző | BASE | NORMAL | ZIGBEE |
-|---|---|---|---|
-| OpenWrt, Hálózat+ és jelenlétkezelés | Igen | Igen | Igen |
-| Domoticz és Szélessáv pluginok | Automatikus utótelepítéssel | Előtelepítve | Előtelepítve |
-| Extroot / külső háttértár | A teljes rendszerhez szükséges | Nem szükséges a szokásos telepítéshez | Nem szükséges a szokásos telepítéshez |
-| Egygombos telepítési folyamat | Igen | Nincs rá szükség | Nincs rá szükség |
-| Zigbee integráció | Nem | Nem | Igen |
-| Célhardver | Kis belső tárhelyű router | Megfelelő belső tárhelyű router | Nagyobb tárhelyű és erőforrású router |
-
-### BASE – teljes rendszer egyetlen gombnyomásra
-
-A **BASE** változat a kisebb belső flashmemóriával rendelkező routerekhez készült. Nem csökkentett képességű kiadás: **a telepítés befejezése után a NORMAL szolgáltatásait biztosítja**.
-
-A felhasználó egy megfelelő külső meghajtót csatlakoztat, majd elindítja a Szélessáv telepítőjét. A rendszer a szükséges lépéseket automatizálja: előkészíti a meghajtót, beállítja az **extrootot** (az OpenWrt írható rendszerterületének külső meghajtón történő használatát), letölti a szoftvereket a GitHubról, telepíti a Domoticz rendszert és a pluginokat, majd elvégzi a szükséges konfigurációt.
-
-**Nincs szükség kézi particionálási, extroot- vagy Domoticz-telepítési parancsokra.** A saját hálózatot és okosotthon-eszközöket a folyamat végén természetesen be kell állítani.
-
-> **Ajánlott külső háttértár: USB-n csatlakozó HDD vagy SSD**, stabil tápellátással. A hagyományos USB-pendrive folyamatos rendszermeghajtónak nem javasolt: a rendszer és a Domoticz adatbázisa gyakori írásai miatt a pendrive idő előtt meghibásodhat. A meghajtó előkészítése adatvesztéssel járhat, ezért csak mentett vagy üres eszközt használj.
-
-![BASE – egygombos extroot-telepítés](docs/08-base-installer.png)
-
-### NORMAL – előtelepített OpenWrt és Domoticz
-
-A **NORMAL** kiadás a teljes hálózatkezelő és okosotthon-környezetet már a firmware-ben tartalmazza: Domoticz, szükséges szolgáltatások, magyar/angol adatbázis, Szélessáv-pluginok és Light/Dark témák. Elsősorban azokhoz a routerekhez készült, amelyek belső tárhelye elegendő ehhez. A telepítés után a saját hálózatot és okosotthon-eszközöket kell beállítani.
-
-### ZIGBEE – optimalizált Zigbee a nagyobb routerekhez
-
-A **ZIGBEE** a NORMAL funkcióin túl a Domoticz-Zigbee integrációt és annak Python-függőségeit is tartalmazza. A Zigbee jelentős tárhely- és erőforrásigénye miatt ezt a kiadást a nagyobb kapacitású routerek számára készítettük, például az **OpenWrt One** és a **Dynalink DL-WRX36** típusokhoz.
-
-A komponenseket – különösen a Zigbee-rendszert – routeres használatra optimalizáltuk. **Csökkentettük a szükségtelenül részletes naplózást**, így mérsékelhető a felesleges háttértár-írás, a naplóállományok növekedése és az erőforrás-terhelés. A működéshez kompatibilis Zigbee-rádióadapter is szükséges.
-
-**[Routertípusonkénti firmware-letöltések](#firmware-letöltések--firmware-downloads)**
-
-## Első használat – ha most találkozol először OpenWrt-vel
-
-**Fontos: frissen telepített, alapbeállításokkal induló firmware esetén a Wi-Fi kezdetben ki van kapcsolva. A kezdeti beállításhoz vezetékkel kell csatlakozni.**
-
-1. Csatlakoztass egy számítógépet Ethernet-kábellel a router **LAN-portjához**. A számítógép legyen automatikus (DHCP) IP-címkérésre beállítva.
-2. Indítsd el a routert, majd nyisd meg a böngészőben: **http://192.168.1.1**.
-3. Az első belépésnél a felhasználónév **`root`**. Új, alapbeállítású telepítésnél a jelszó még nincs beállítva.
-4. **Azonnal állíts be erős, egyedi rendszergazdai jelszót!** LuCI: **Rendszer → Adminisztráció** (*System → Administration*).
-5. A **Hálózat → Vezeték nélküli** (*Network → Wireless*) menüben állítsd be a Wi-Fi nevét, erős jelszavát és megfelelő titkosítását, majd engedélyezd a rádiót/hálózatot.
-6. Ellenőrizd az internetkapcsolatot. Az internetszolgáltatótól függően a WAN-alapbeállítások elegendők lehetnek, de PPPoE vagy más konfiguráció is szükséges lehet.
-7. Ezután beállíthatod a Hálózat+ funkcióit és az okosotthon-eszközöket. **BASE** esetén csatlakoztasd a HDD-t/SSD-t és indítsd az egygombos telepítést a Szélessáv felületén.
-
-**Megjegyzés:** korábbi beállításokat megőrző frissítés esetén az IP-cím, jelszó vagy Wi-Fi-állapot eltérhet a fentiektől. Firmware-frissítés előtt készíts biztonsági mentést, és mindig a pontos routertípushoz és telepítési módhoz tartozó képfájlt használd.
-
-## Források és projektoldalak
-
-- [Szélessáv Műhely](https://www.szelessavmuhely.hu/)
-- [Firmware Releases](https://github.com/szelessavalapitvany/smarthome-firmware/releases)
-- [OpenWrt 25 telepítő és HU/EN adatbázisok](OpenWrt_25/)
-- [Szélessáv Light / Dark témák](https://github.com/szelessavalapitvany/Domoticz-Szelessav-Themes)
-- [Szélessáv GitHub-projektek](https://github.com/szelessavalapitvany)
+Nem szükséges külön hálózati, okosotthon- vagy Zigbee firmware-változatok közül választani.
 
 ---
 
+<a id="telepites"></a>
+
+## Telepítés
+
+### Követelmények
+
+- OpenWrt által támogatott router.
+- OpenWrt 25 vagy újabb, kompatibilis verzió.
+- Megfelelő processzorteljesítmény és memória.
+- Külső háttértárat támogató USB-port.
+- Külső USB HDD vagy SSD.
+- Működő internetkapcsolat.
+- Root jogosultságú SSH-hozzáférés.
+- Az adott hardverarchitektúrához elérhető szükséges szoftvercsomagok.
+
+A telepítőprogram használata nem korlátozódik előre meghatározott routertípusokra.
+
+Bármely megfelelő OpenWrt router használható, amennyiben a szükséges hardveres erőforrások és szoftveres támogatás rendelkezésre állnak.
+
+A külső háttértár a rendelkezésre álló fájlrendszer kapacitását növeli, nem a router fizikai memóriáját vagy processzorteljesítményét.
+
+Az OpenWrt által támogatott hardverek adatbázisa:
+
+https://openwrt.org/toh/start
+
+### Régebbi OpenWrt-verziók
+
+A SmartHome szoftverkörnyezet OpenWrt 25 vagy újabb, kompatibilis verziót igényel.
+
+Amennyiben a routeren régebbi OpenWrt-verzió működik, két lehetőség közül választhatunk:
+
+1. A telepítő indítása előtt kézzel frissítjük a routert egy megfelelő OpenWrt-verzióra.
+2. A szükséges firmware-frissítést az automatikus SmartHome telepítőprogramra bízzuk.
+
+A telepítő ellenőrzi a működő OpenWrt-verziót, és szükség esetén, támogatott hardveren, a meglévő konfiguráció megtartásával elvégzi az operációs rendszer frissítését.
+
+Az automatikus frissítést OpenWrt 22-es és 23-as verziókról is teszteltük.
+
+A frissítéshez az adott routertípushoz megfelelő firmware-nek rendelkezésre kell állnia. A különböző OpenWrt-verziók közötti hardverspecifikus konfigurációs eltérések esetén további kézi beállításokra lehet szükség.
+
+A telepítés előtt minden esetben készítsünk biztonsági mentést a meglévő konfigurációról.
+
+### Külső háttértár
+
+A telepítőprogram indítása előtt csatlakoztassunk egy külső USB HDD-t vagy SSD-t a routerhez.
+
+A telepítő automatikusan előkészíti a szükséges háttértárat és konfigurálja az extrootot, amely lehetővé teszi az OpenWrt írható rendszerterületének külső háttértáron történő elhelyezését.
+
+Normál esetben nincs szükség kézi particionálásra, fájlrendszer-létrehozásra vagy extroot-konfigurációra.
+
+Folyamatos működéshez megbízható USB SSD vagy HDD használata javasolt.
+
+A hagyományos USB-pendrive tartós rendszermeghajtónak nem ajánlott, mivel a rendszer, az adatbázis és a naplóállományok gyakori írása idő előtti elhasználódást eredményezhet.
+
+> [!WARNING]
+> A háttértár előkészítése a rajta található adatok törlésével járhat. A telepítés előtt készítsünk teljes biztonsági mentést a meghajtóról.
+>
+> Az extrootként konfigurált háttértár az operációs rendszer szerves részévé válik, ezért működés közben nem szabad eltávolítani.
+
+Egyetlen USB-porttal rendelkező router esetén a háttértár és a Zigbee-koordinátor együttes csatlakoztatásához kompatibilis USB-hub használata válhat szükségessé.
+
+### A telepítő letöltése és indítása
+
+Csatlakozzunk a routerhez SSH-n keresztül, root felhasználóként.
+
+Töltsük le a telepítőprogramot közvetlenül a GitHubról:
+
+```sh
+wget -O /tmp/smarthome_install.sh https://raw.githubusercontent.com/szelessavalapitvany/smarthome-firmware/main/OpenWrt_25/smarthome_install_router.sh
+```
+
+Tegyük futtathatóvá:
+
+```sh
+chmod +x /tmp/smarthome_install.sh
+```
+
+Indítsuk el a telepítést:
+
+```sh
+/tmp/smarthome_install.sh
+```
+
+A további telepítési lépéseket a program automatikusan elvégzi.
+
+> [!CAUTION]
+> **A telepítési folyamatot ne szakítsuk meg!**
+>
+> Régebbi vagy kisebb teljesítményű routereken a teljes telepítés akár 30–40 percig, kedvezőtlen körülmények között ennél tovább is tarthat.
+>
+> A router a telepítés során több alkalommal automatikusan újraindulhat.
+>
+> - Ne kapcsoljuk ki a routert!
+> - Ne áramtalanítsuk a berendezést!
+> - Ne távolítsuk el a csatlakoztatott USB-háttértárat!
+> - Ne indítsuk újra kézzel a routert!
+> - Ne indítsuk el ismét a telepítőprogramot!
+>
+> Az SSH-kapcsolat, az internetelérés és a webes kezelőfelület átmeneti megszakadása az újraindulások és konfigurációs műveletek természetes következménye lehet.
+>
+> A telepítő a szükséges újraindulások után automatikusan folytatja a telepítést.
+>
+> Várjuk meg türelemmel a teljes folyamat befejeződését.
+
+### Mit végez el automatikusan a telepítőprogram?
+
+1. Az OpenWrt-verzió és a hardverkörnyezet ellenőrzése.
+2. Szükség esetén az OpenWrt firmware frissítése.
+3. A külső háttértár előkészítése.
+4. Az extroot konfigurálása.
+5. A szükséges OpenWrt szoftvercsomagok telepítése.
+6. Hálózati és hálózatvédelmi szolgáltatások telepítése.
+7. A saját Szélessáv kezelőfelületek telepítése.
+8. A Domoticz és a Mosquitto MQTT telepítése.
+9. A Python és Zigbee függőségek telepítése.
+10. A saját automatizálási pluginok telepítése.
+11. A megfelelő nyelvű alapadatbázis telepítése.
+12. A saját OpenWrt és Domoticz témák telepítése.
+13. A háttérszolgáltatások és az automatikus rendszerindítás konfigurálása.
+14. A telepítés automatikus folytatása a szükséges újraindulások után.
+
+A telepítő az OpenWrt hivatalos csomagtárolóit és a Szélessáv GitHub fejlesztési adattárait használja.
+
+---
+
+## Telepített szoftverek és műszaki összetevők
+
+A telepítő nem egyszerűen egymástól független szoftvercsomagokat tölt le, hanem integrált, előre konfigurált szoftverkörnyezetet alakít ki.
+
+Az alábbi táblázatok a rendszer főbb összetevőit és azok feladatát mutatják be.
+
+A csomagnevek és a függőségek az OpenWrt-verzió és a hardverarchitektúra függvényében eltérhetnek.
+
+### Hálózatkezelés és hálózatvédelem
+
+| Összetevő | Feladat |
+|---|---|
+| OpenWrt | Linux-alapú hálózati operációs rendszer |
+| LuCI | Az OpenWrt eredeti webes kezelőfelülete |
+| Szélessáv OpenWrt Theme | Saját LuCI megjelenés és integrált menürendszer |
+| Network+ | Egyszerűsített hálózatkezelés |
+| WireGuard | Titkosított VPN-kapcsolatok |
+| luci-proto-wireguard | Az OpenWrt eredeti WireGuard-konfigurációja |
+| qrencode | VPN-klienskonfigurációk QR-kódos átadása |
+| ddns-scripts | Dinamikus DNS-frissítési szolgáltatás |
+| ddns-scripts-services | DDNS-szolgáltatódefiníciók |
+| luci-app-ddns | Dinamikus DNS webes konfigurációja |
+| ipdns.hu konfiguráció | Magyar DDNS-szolgáltató támogatása |
+| banIP | IP-alapú hálózati forgalomszűrés |
+| luci-app-banip | A banIP kezelőfelülete |
+| Domoticz banIP Filter | Domoticz hozzáférési események feldolgozása hálózatvédelmi célokra |
+| adblock-fast | DNS-alapú hálózati reklámblokkolás |
+| luci-app-adblock-fast | Reklámblokkolás webes konfigurációja |
+| OpenWrt Presence | Helyi hálózaton alapuló jelenlétérzékelés |
+| Access Points | További hozzáférési pontok konfigurálása jelenlétérzékeléshez |
+| curl / libcurl | Hálózati és API-kommunikáció |
+| CA certificates / CA bundle | Titkosított kapcsolatok tanúsítványai |
+| bind-host | DNS-lekérdezés és diagnosztika |
+| iputils-ping | Hálózati elérhetőség ellenőrzése |
+| Connection tracking modulok | Hálózati kapcsolatok követése és tűzfaltámogatás |
+| NAT helper modulok | Kiegészítő hálózati protokolltámogatás |
+
+### Háttértár és rendszeradminisztráció
+
+| Összetevő | Feladat |
+|---|---|
+| block-mount | Fájlrendszerek csatolása és automatikus csatolás |
+| kmod-usb-storage | USB-háttértárak támogatása |
+| kmod-usb-storage-uas | USB Attached SCSI támogatás |
+| USB-vezérlőmodulok | Hardverspecifikus USB-támogatás |
+| kmod-fs-ext4 | EXT4 fájlrendszer támogatása |
+| e2fsprogs | EXT fájlrendszerek létrehozása és karbantartása |
+| fdisk | Háttértárak particionálása |
+| usbutils | USB-eszközök azonosítása |
+| nano | Parancssori szövegszerkesztő |
+| jq | JSON-adatok feldolgozása |
+| LuCI csomagkezelés | További szoftvercsomagok telepítése és kezelése |
+| Extroot konfiguráció | Külső írható rendszerterület |
+| Telepítési indítószolgáltatások | A telepítés automatikus folytatása újraindítás után |
+
+### Okosotthon-infrastruktúra
+
+| Összetevő | Feladat |
+|---|---|
+| Domoticz | Helyi okosotthon-automatizálási rendszer |
+| Mosquitto | Helyi MQTT üzenetközvetítő |
+| luci-app-mosquitto | Az MQTT-szolgáltatás konfigurálása |
+| Python 3 | Python-alapú pluginok futtatókörnyezete |
+| Domoticz alapadatbázis | Előre konfigurált magyar vagy angol adatbázis |
+| Szélessáv Light | Saját világos Domoticz téma |
+| Szélessáv Dark | Saját sötét Domoticz téma |
+| HTML Viewers | Saját automatizálási kezelő- és megjelenítőfelületek |
+| MemoryLogging | Rendszererőforrások rendszeres figyelése |
+| Kiegészítő Python-könyvtárak | Pluginok és eszközkommunikáció szoftverfüggőségei |
+
+### Zigbee szoftverkörnyezet
+
+Az integrált Zigbee szoftverkörnyezet a Domoticz Zigbee-integrációjára és a kapcsolódó Python-könyvtárakra épül.
+
+| Összetevő | Feladat |
+|---|---|
+| Domoticz-Zigbee | Zigbee-eszközök Domoticz-integrációja |
+| zigpy | Python-alapú Zigbee keretrendszer |
+| zigpy-znp | Texas Instruments koordinátorok támogatása |
+| bellows | Silicon Labs koordinátorok támogatása |
+| zigpy-deconz | deCONZ koordinátorok támogatása |
+| zigpy-blz | Kiegészítő koordinátorkommunikáció |
+| z4d-certified-devices | Zigbee-eszközleírások |
+| cryptography | Kriptográfiai műveletek |
+| Cryptodome | Kiegészítő kriptográfiai funkciók |
+| pyserial | Soros kommunikáció |
+| kmod-usb-acm | USB ACM kommunikáció |
+| kmod-usb-serial | USB-soros kommunikáció |
+| kmod-usb-serial-cp210x | CP210x USB-soros adapterek támogatása |
+| Kiegészítő Python-függőségek | A Zigbee keretrendszer működéséhez szükséges könyvtárak |
+
+A működéshez kompatibilis fizikai Zigbee-koordinátor szükséges.
+
+A Zigbee-eszközök párosítása előtt a koordinátort konfigurálni kell a Domoticz rendszerben.
+
+---
+
+## Hálózat+ – professzionális hálózatkezelés egyszerűen
+
+A Hálózat+ saját fejlesztésű LuCI kezelőfelületünk a gyakran előforduló hálózatkezelési feladatok egyszerűsítésére.
+
+Az OpenWrt eredeti konfigurációs felülete változatlanul elérhető.
+
+| Funkció | Lehetőségek |
+|---|---|
+| Saját Wi-Fi | Hálózatnevek, jelszavak és alapvető vezeték nélküli beállítások |
+| Vendég Wi-Fi | Elkülönített vendéghálózat kezelése |
+| Szabályozott Wi-Fi | Időalapú és tartalomalapú internethozzáférés-szabályozás |
+| WireGuard VPN | Előkészített szerverkonfiguráció és klienskezelés |
+| Távoli hozzáférés | LuCI, SSH és Domoticz WAN-hozzáférésének külön szabályozása |
+
+### WireGuard VPN
+
+A WireGuard szolgáltatás és a hozzá tartozó saját kezelőfelület telepítve és használatra előkészítve áll rendelkezésre.
+
+Főbb lehetőségek:
+
+- VPN-kliensek létrehozása.
+- Titkosítási kulcsok automatikus generálása.
+- Kliensek átnevezése.
+- Kliensek engedélyezése és letiltása.
+- Kliensek törlése.
+- Konfigurációk exportálása.
+- Mobiltelefonos konfiguráció QR-kóddal.
+- Dinamikus DNS integráció.
+
+A távoli csatlakozáshoz kívülről elérhető VPN-végpont szükséges. A szolgáltatói NAT vagy CGNAT további hálózati beállításokat igényelhet.
+
+![WireGuard VPN kezelőfelület](docs/03-wireguard-vpn.png)
+
+### Távoli hozzáférés
+
+Az alábbi szolgáltatások internet felőli elérésének külön-külön történő kezelése:
+
+- OpenWrt LuCI.
+- SSH.
+- Domoticz.
+
+A kezelőfelületek közvetlen internetes elérése nem ajánlott. Lehetőség szerint WireGuard VPN-t használjunk.
+
+![Távoli hozzáférés kezelése](docs/04-remote-access.png)
+
+### Vendég Wi-Fi
+
+Elkülönített vezeték nélküli hálózat a vendégek számára, amely internetelérést biztosít a saját belső hálózati erőforrások szükségtelen megosztása nélkül.
+
+![Vendég Wi-Fi beállításai](docs/05-guest-wifi.png)
+
+### Szabályozott Wi-Fi
+
+Önálló vezeték nélküli hálózatok konfigurálható internetelérési időbeosztásokkal és DNS-alapú tartalomszűréssel.
+
+Családok, gyermekek, kisebb irodák és egyéb felhasználói csoportok számára egyaránt használható.
+
+![Szabályozott Wi-Fi beállításai](docs/06-managed-wifi.png)
+
+Projekt:
+
+https://github.com/szelessavalapitvany/openwrt-networkplus
+
+## Hálózatvédelem és kényelmes internethasználat
+
+A telepített környezet tartalmazza:
+
+- Az OpenWrt tűzfal-konfigurációs lehetőségeit.
+- Az Adblock-fast hálózati reklám- és követésblokkolást.
+- A banIP hálózatvédelmi szolgáltatást.
+- A dinamikus DNS-szolgáltatásokat.
+- Az előkészített WireGuard VPN-t.
+- A hálózatok elkülönítésének és hozzáférés-kezelésének lehetőségeit.
+- A hálózati diagnosztikai és adminisztrációs segédprogramokat.
+
+A szolgáltatások a szükséges háttérösszetevőkkel és kezelőfelületekkel együtt kerülnek telepítésre.
+
+A saját hálózathoz tartozó konfiguráció, aktiválás, hozzáférési adatok és biztonsági szabályok beállítása továbbra is szükséges lehet.
+
+A DNS-alapú szűrés nem képes minden reklám vagy nem kívánt internetes tartalom blokkolására.
+
+## Routerbe integrált jelenlétérzékelés
+
+A router képes figyelni a konfigurált eszközök helyi hálózati elérhetőségét.
+
+A jelenléti információk a Domoticz automatizálási alkalmazásaiban is felhasználhatók:
+
+- Fűtési és hűtési üzemmódok.
+- Energiatakarékos üzemmódok.
+- Redőnyök és árnyékolók.
+- Világítás.
+- Egyéb elektromos berendezések.
+
+Nincs szükség külön GPS-alapú helymeghatározó alkalmazásra vagy kötelező felhőalapú jelenlétérzékelési szolgáltatásra.
+
+A rendszer támogatja a jelenléti csoportokat és a további vezeték nélküli hozzáférési pontokat.
+
+A jelenlétérzékelés a hálózati eszközök elérhetőségét jelzi, nem pedig az egyes személyek fizikai jelenlétét állapítja meg teljes bizonyossággal.
+
+![Routerbe integrált jelenlétérzékelés](docs/07-presence-detection.png)
+
+Projekt:
+
+https://github.com/szelessavalapitvany/openwrt-presence
+
+---
+
+## Domoticz – integrált, helyben működő okosotthon
+
+A telepítőprogram kialakítja a teljes Domoticz szoftverkörnyezetet.
+
+Az alábbi összetevők együttesen kerülnek telepítésre:
+
+- Domoticz automatizálási rendszer.
+- Mosquitto MQTT-broker.
+- Python futtatókörnyezet és pluginfüggőségek.
+- Magyar vagy angol alapadatbázis.
+- Saját Szélessáv automatizálási pluginok.
+- HTML kezelő- és megjelenítőfelületek.
+- A pluginok fordítási állományai.
+- Szélessáv Light és Dark témák.
+- Zigbee szoftverkörnyezet a támogatott hardvereken.
+- Rendszererőforrások figyelése.
+
+A SmartHome telepítése után ezeket az összetevőket nem kell külön kézzel telepíteni.
+
+A felhasználónak csak a saját fizikai berendezéseit kell integrálnia és a használni kívánt automatizálási funkciókat konfigurálnia.
+
+### Saját fejlesztésű automatizálási pluginok
+
+| Plugin | Főbb funkciók |
+|---|---|
+| [DSVT](https://github.com/szelessavalapitvany/Domoticz-DSVT) | Intelligens fűtés-, hűtés-, HMV- és puffertartály-vezérlés. Akár 12 zóna, előrelátó szabályozás, hibrid hőtermelők, virtuális hidraulikus váltó, harmatpont-szabályozás és energiamenedzsment. |
+| [ASC Shutter Controller](https://github.com/szelessavalapitvany/Domoticz-ASC-Shutter-Controller) | Automatikus redőny- és árnyékolásvezérlés a fényintenzitás, hőmérséklet, jelenlét és védelmi feltételek alapján. |
+| [JEK Presence Switch](https://github.com/szelessavalapitvany/Domoticz-JEK-Presence-Switch) | Jelenlétfüggő eszközkapcsolások és automatizálások. |
+| [Automatic Watering System](https://github.com/szelessavalapitvany/Domoticz-Automatic-Watering-System) | Automatikus öntözésvezérlés időzítések, talajnedvesség, korábbi csapadék és időjárás-előrejelzés alapján. |
+| [Solar Collector](https://github.com/szelessavalapitvany/Domoticz-Solar-Collector) | Napkollektoros és használati melegvíz-rendszerek felügyelete és vezérlése. |
+| [EV Charge Control](https://github.com/szelessavalapitvany/EV_Charge_Control) | Kompatibilis elektromosautó-töltő berendezések integrálása és vezérlése. |
+| [IR Climate Controller](https://github.com/szelessavalapitvany/domoticz-ir-climate-controller) | Különböző gyártók kompatibilis klímaberendezéseinek helyi infravörös vezérlése. |
+| [ADA P1 Meter](https://github.com/szelessavalapitvany/ADA_P1_meter_for_Domoticz) | Villamosenergia-mérési adatok integrálása kompatibilis P1 interfészeken keresztül. |
+| [HomeWizard P1 Extended](https://github.com/szelessavalapitvany/HomeWizard-Wifi-p1-plugin-Extended) | Részletes villamosenergia-mérés, fázisonkénti adatok, tarifák, havi és éves energiamérleg, egyedi elszámolási fordulónap és rendelkezésre álló gázfogyasztási adatok. |
+
+Számos saját pluginunk és azok grafikus kezelőfelülete 16 nyelven érhető el.
+
+Az automatizálási algoritmusokat előre elkészítettük. A támogatott funkciók használatához nem szükséges saját programokat fejleszteni.
+
+A fizikai eszközök kompatibilitását, a rendszer megfelelő konfigurációját, valamint a szükséges villamos és gépészeti biztonsági követelményeket továbbra is figyelembe kell venni.
+
+### Helyi MQTT-kommunikáció
+
+A Mosquitto biztosítja a Domoticz és a kompatibilis eszközök közötti helyi kommunikációt.
+
+Például:
+
+- Tasmota-alapú Wi-Fi-eszközök.
+- ESP8266 és ESP32 alapú berendezések.
+- Hőmérséklet- és páratartalom-érzékelők.
+- Intelligens relék.
+- Kompatibilis villamosenergia-mérők.
+- Egyéb MQTT-kompatibilis berendezések.
+
+### Helyi Zigbee-integráció
+
+A Zigbee szoftverkörnyezet lehetővé teszi különböző gyártók kompatibilis Zigbee-eszközeinek Domoticz-integrációját egy megfelelő koordinátor segítségével.
+
+Például:
+
+- Elemes hőmérséklet- és páratartalom-érzékelők.
+- Nyitásérzékelők.
+- Mozgásérzékelők.
+- Motoros termosztatikus radiátorfejek.
+- Kapcsolók és nyomógombok.
+- Intelligens dugaljak.
+
+A helyi Zigbee-integrációval támogatott eszközök esetén nincs szükség külön gyártóspecifikus átjárókra.
+
+### Saját fejlesztésű témák
+
+A telepítő integrálja a saját OpenWrt témánkat és a két Domoticz megjelenési témát.
+
+- [Szélessáv OpenWrt Theme](https://github.com/szelessavalapitvany/OpenWrt-Szelessav-Theme)
+- [Szélessáv Light és Dark Domoticz témák](https://github.com/szelessavalapitvany/Domoticz-Szelessav-Themes)
+
+### Rendszererőforrások figyelése
+
+A MemoryLogging segédprogram az alábbi értékeket naplózza:
+
+- Az OpenWrt rendelkezésre álló memóriája.
+- A rendelkezésre álló szabad tárhely.
+- A Domoticz memóriahasználata.
+
+Az alapadatbázis tartalmazza a megfelelő Domoticz virtuális eszközöket, így az erőforrások történeti adatai közvetlenül az automatizálási kezelőfelületen is nyomon követhetők.
+
+---
+
+## Első lépések a telepítés után
+
+Nyissuk meg a router LuCI kezelőfelületét annak meglévő helyi IP-címén.
+
+Új, alapértelmezett hálózati konfiguráció esetén ez általában:
+
+```text
+http://192.168.1.1
+```
+
+A Domoticz kezelőfelülete a 8080-as porton érhető el:
+
+```text
+http://192.168.1.1:8080
+```
+
+Amennyiben a meglévő konfiguráció megmaradt, a router tényleges helyi IP-címét használjuk.
+
+### Kezdeti konfiguráció
+
+1. Ellenőrizzük a router adminisztrátori jelszavát.
+2. Ellenőrizzük az internetkapcsolatot.
+3. Állítsuk be vagy ellenőrizzük a vezeték nélküli hálózatokat.
+4. Konfiguráljuk a használni kívánt Hálózat+ szolgáltatásokat.
+5. Távoli hozzáférés esetén ellenőrizzük a DDNS és WireGuard beállításokat.
+6. Nyissuk meg a Domoticz rendszert és állítsuk be a felhasználói hitelesítést.
+7. Ellenőrizzük az időzónát és a földrajzi helyet.
+8. Csatlakoztassuk és konfiguráljuk a szükséges fizikai eszközöket.
+9. Zigbee használata esetén konfiguráljuk a koordinátort.
+10. Rendeljük hozzá az eszközöket a használni kívánt automatizálási pluginokhoz.
+
+Frissen telepített OpenWrt esetén a Wi-Fi kezdetben kikapcsolt állapotban lehet. A kezdeti konfigurációhoz használjunk vezetékes Ethernet-kapcsolatot.
+
+A rendszer használható kizárólag routerként, energiamegfigyelő rendszerként, intelligens fűtésvezérlőként vagy teljes értékű okosotthon-központként.
+
+Nem szükséges valamennyi telepített automatizálási funkciót használatba venni.
+
+---
+
+## Helyi működés és nyílt forráskódú fejlesztés
+
+A Szélessáv SmartHome egyetlen hardverplatformon egyesíti a professzionális hálózatkezelést és a helyi automatizálást.
+
+A rendszer főbb előnyei:
+
+- A támogatott helyi funkciókhoz nincs kötelező gyártói felhőplatform.
+- Nincs kötelező Szélessáv szoftver-előfizetés.
+- Helyben tárolható mérési és automatizálási adatok.
+- Különböző gyártók kompatibilis eszközeinek integrálása.
+- Meglévő routerek és épületgépészeti berendezések továbbhasznosítása.
+- Testre szabható automatizálási algoritmusok.
+- Független karbantartási és fejlesztési lehetőségek.
+- Kevesebb különálló, folyamatosan működő központi hardver.
+
+Az internetfüggő szolgáltatásokhoz, például az időjárás-előrejelzéshez, szoftverletöltésekhez, DDNS-hez és távoli hozzáféréshez továbbra is megfelelő internetkapcsolat szükséges.
+
+Az OpenWrt, Domoticz, Mosquitto, WireGuard és más integrált összetevők önálló nyílt forráskódú projektek.
+
+A saját hozzáadott értékünk az integrációjuk, előkonfigurálásuk, a saját kezelőfelületek és az intelligens automatizálási alkalmazások fejlesztése.
+
+### Projektinformációk
+
+- [Szélessáv Műhely – magyar dokumentáció](https://www.szelessavmuhely.hu/hu/)
+- [Telepítőprogram és alapadatbázisok](OpenWrt_25/)
+- [Valamennyi Szélessáv GitHub-projekt](https://github.com/szelessavalapitvany)
+- [OpenWrt](https://openwrt.org/)
+- [Domoticz](https://www.domoticz.com/)
+
+---
+
+<a id="openwrt-one-firmware"></a>
+
+# OpenWrt ONE – Standalone SmartHome Firmware
+
+## English
+
+OpenWrt ONE is the only router for which we provide a complete, prebuilt Szélessáv SmartHome firmware.
+
+The firmware contains the integrated OpenWrt networking and Domoticz smart home environment, including Network+, WireGuard, MQTT, Zigbee and our custom automation applications.
+
+It has been specifically optimized for the internal storage capacity of OpenWrt ONE.
+
+**No external HDD or SSD is required.**
+
+To save internal storage space, Zigbee integration logging is disabled. Normal Zigbee device integration and automation remain available.
+
+The available USB port can be used directly for a compatible Zigbee coordinator.
+
+### Included
+
+- OpenWrt operating system.
+- Original LuCI administration interface.
+- Szélessáv OpenWrt theme.
+- Network+ management interface.
+- WireGuard VPN and DDNS.
+- Adblock-fast and banIP.
+- Local network presence detection.
+- Domoticz.
+- Mosquitto MQTT.
+- Python runtime.
+- Custom automation plugins.
+- Hungarian or English starter database.
+- Szélessáv Light and Dark themes.
+- Integrated Zigbee software environment.
+- System resource monitoring.
+
+The firmware is available in Hungarian and English.
+
+No separate SmartHome installer is required after flashing the prebuilt firmware.
+
+## Magyar
+
+Az OpenWrt ONE az egyetlen router, amelyhez teljes, előre elkészített Szélessáv SmartHome firmware-t biztosítunk.
+
+A firmware tartalmazza a teljes integrált OpenWrt hálózati és Domoticz okosotthon-környezetet, beleértve a Hálózat+ kezelőfelületet, a WireGuard VPN-t, az MQTT és Zigbee szoftverkörnyezetet, valamint saját automatizálási alkalmazásainkat.
+
+A firmware-t kifejezetten az OpenWrt ONE rendelkezésre álló belső tárkapacitásához optimalizáltuk.
+
+**Nincs szükség külső HDD vagy SSD csatlakoztatására.**
+
+A belső tárhely megtakarítása érdekében a Zigbee integráció naplózását kikapcsoltuk. A Zigbee-eszközök integrálása és automatizált vezérlése továbbra is rendelkezésre áll.
+
+A szabad USB-porthoz közvetlenül csatlakoztatható egy kompatibilis Zigbee-koordinátor.
+
+### A firmware tartalma
+
+- OpenWrt operációs rendszer.
+- Eredeti LuCI kezelőfelület.
+- Szélessáv OpenWrt téma.
+- Hálózat+ kezelőfelület.
+- WireGuard VPN és DDNS.
+- Adblock-fast és banIP.
+- Helyi hálózati jelenlétérzékelés.
+- Domoticz.
+- Mosquitto MQTT.
+- Python futtatókörnyezet.
+- Saját automatizálási pluginok.
+- Magyar vagy angol alapadatbázis.
+- Szélessáv Light és Dark témák.
+- Integrált Zigbee szoftverkörnyezet.
+- Rendszererőforrások figyelése.
+
+A firmware magyar és angol nyelvű változatban érhető el.
+
+Az előre elkészített firmware telepítése után nincs szükség a külön SmartHome telepítőprogram futtatására.
+
+## Firmware downloads / Firmware letöltések
+
+**OpenWrt ONE only / Kizárólag OpenWrt ONE**
+
+| Language / Nyelv | Firmware |
+|---|---|
+| Hungarian / Magyar | [Download HU firmware](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-mediatek-filogic-openwrt_one-squashfs-sysupgrade-ZIGBEE-HU.itb) |
+| English / Angol | [Download EN firmware](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/openwrt-25-mediatek-filogic-openwrt_one-squashfs-sysupgrade-ZIGBEE-EN.itb) |
+
+**[GitHub Release](https://github.com/szelessavalapitvany/smarthome-firmware/releases/tag/openwrt-25)**
+
+**[SHA256SUMS](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/SHA256SUMS)**
+
+> [!IMPORTANT]
+> These firmware images are designed exclusively for OpenWrt ONE.
+>
+> Verify the SHA256 checksum before flashing.
+>
+> Always follow the official device-specific installation procedure and back up your configuration before upgrading.
+>
+> ---
+>
+> Ezek a firmware-állományok kizárólag az OpenWrt ONE routerhez készültek.
+>
+> Telepítés előtt ellenőrizzük az SHA256 ellenőrzőösszeget.
+>
+> Mindig az eszközhöz tartozó hivatalos telepítési eljárást kövessük, és frissítés előtt készítsünk biztonsági mentést a konfigurációról.
+
+Official OpenWrt ONE documentation / Hivatalos OpenWrt ONE dokumentáció:
+
+https://openwrt.org/toh/openwrt/one
+
+---
 
 ## License and credits / Licencek és közreműködők
 
-A projektet a **Szélessáv Közhasznú Alapítvány** fejleszti. A firmware különálló nyílt forráskódú rendszereket és csomagokat integrál; az egyes összetevőkre azok saját licencei és szerzői jogi feltételei vonatkoznak.
+Developed by **Szélessáv Közhasznú Alapítvány**.
 
-Developed by **Szélessáv Közhasznú Alapítvány**. The firmware integrates independent open-source projects and packages, each governed by its respective license and copyright terms.
+The project integrates independent open-source software components, each governed by its respective license and copyright terms.
 
-**Website:** https://www.szelessavmuhely.hu/  
+The publicly available Szélessáv software is provided under the license terms of the individual repositories, without mandatory software subscription fees.
+
+A projektet a **Szélessáv Közhasznú Alapítvány** fejleszti.
+
+A rendszer különálló nyílt forráskódú szoftvereket integrál, amelyekre az egyes projektek saját licenc- és szerzői jogi feltételei vonatkoznak.
+
+A nyilvánosan közzétett Szélessáv szoftverek a hozzájuk tartozó licencfeltételek szerint kötelező szoftver-előfizetés nélkül használhatók.
+
+**Website:** https://www.szelessavmuhely.hu/
+
 **GitHub:** https://github.com/szelessavalapitvany
+
+**OpenWrt made easy – without limiting your options.**
+
+**OpenWrt egyszerűen – kompromisszumok nélkül.**
