@@ -1,187 +1,1730 @@
 #!/bin/sh
-# Szelessav OpenWrt 25 - Domoticz telepito (GitHub)
-set -e
+# Szelessav SmartHome OpenWrt installer v23
+#
+# Normal installation only.
+# Active extroot: installation refused.
+# Minimum OpenWrt for SmartHome: 25.12.0.
+# Older OpenWrt: offer upgrade to current stable.
+# USB disk is ERASED without further confirmation.
+#
+# v23: sysupgrade inditasa exec-kel, nincs hibas utolagos hiba.
+# v22: fixed firmware profile and filename selection.
+# v21: curl/wget fallback for stock OpenWrt.
+# v20: procd + rc.local resume, batched packages.
 
-case "${1:-en}" in
-	hu|HU) DB_LANG=HU ;;
-	*) DB_LANG=EN ;;
+set -eu
+
+STATE=/etc/smarthome-installer
+SCRIPT=$STATE/install.sh
+STATUS=$STATE/status
+INIT=/etc/init.d/smarthome-installer
+LOG=$STATE/install.log
+
+FW=https://raw.githubusercontent.com/szelessavalapitvany/smarthome-firmware/main/OpenWrt_25
+RAW=https://raw.githubusercontent.com/szelessavalapitvany
+GIT=https://github.com/szelessavalapitvany
+
+DOMPLUG=/etc/domoticz/plugins
+DOMWEB=/usr/share/domoticz/www
+VENV=/opt/smarthome/domoticz-venv
+
+MNT=/tmp/smarthome-new-overlay
+DATA=/tmp/smarthome-new-data
+
+PKG=
+LOCK=/tmp/smarthome-installer.active
+
+msg() {
+    printf '\n[Telepítő] %s\n' "$*"
+}
+
+warn() {
+    printf '\n[FIGYELEM] %s\n' "$*" >&2
+}
+
+fail() {
+    printf '\n[HIBA] %s\n' "$*" >&2
+    exit 1
+}
+
+need() {
+    command -v "$1" >/dev/null 2>&1 ||
+        fail "Hiányzó parancs: $1"
+}
+
+status() {
+    cat "$STATUS" 2>/dev/null || echo uj
+}
+
+set_status() {
+    mkdir -p "$STATE"
+    echo "$1" > "$STATUS"
+    sync
+}
+
+done_step() {
+    [ -f "$STATE/step-$1.ok" ]
+}
+
+mark() {
+    mkdir -p "$STATE"
+    touch "$STATE/step-$1.ok"
+}
+
+step() {
+    name=$1
+    shift
+
+    if done_step "$name"; then
+        msg "Kész: $name"
+    else
+        "$@" || fail "Szakaszhiba: $name"
+        mark "$name"
+    fi
+}
+
+# ==================================================
+# Process lock
+# ==================================================
+
+acquire_lock() {
+    if ! mkdir "$LOCK" 2>/dev/null; then
+        fail "Már fut egy telepítőfolyamat"
+    fi
+
+    trap 'rmdir "$LOCK" 2>/dev/null || true' EXIT
+}
+
+# ==================================================
+# Internal flash check
+# ==================================================
+
+require_internal() {
+    typ=$(awk '$2=="/overlay" {print $3; exit}' /proc/mounts)
+
+    case "$typ" in
+        ubifs|jffs2)
+            msg "Belső flash aktív: $typ"
+            ;;
+        *)
+            fail "Csak belső flashről telepíthető! Aktív /overlay: ${typ:-ismeretlen}"
+            ;;
+    esac
+}
+
+# ==================================================
+# OpenWrt detection
+# ==================================================
+
+check_os() {
+    [ "$(id -u)" = 0 ] ||
+        fail "Root jogosultság szükséges"
+
+    [ -r /etc/openwrt_release ] ||
+        fail "Nem OpenWrt rendszer"
+
+    . /etc/openwrt_release
+
+    VER=${DISTRIB_RELEASE%%-*}
+    TARGET=$DISTRIB_TARGET
+
+    case "$VER" in
+        *[!0-9.]*|'')
+            fail "Nem stabil numerikus OpenWrt verzió: $VER"
+            ;;
+    esac
+
+    case "$TARGET" in
+        */*) ;;
+        *)
+            fail "Hiányzó TARGET/SUBTARGET"
+            ;;
+    esac
+
+    if command -v apk >/dev/null 2>&1; then
+        PKG=apk
+    elif command -v opkg >/dev/null 2>&1; then
+        PKG=opkg
+    else
+        fail "Nincs csomagkezelő"
+    fi
+
+    msg "OpenWrt $VER ($TARGET), csomagkezelő: $PKG"
+}
+
+# ==================================================
+# Version comparison
+# ==================================================
+
+ver_ge() {
+    awk -v a="$1" -v b="$2" '
+        BEGIN {
+            split(a,x,".")
+            split(b,y,".")
+
+            for (i=1;i<=3;i++) {
+                if ((x[i]+0)>(y[i]+0)) exit 0
+                if ((x[i]+0)<(y[i]+0)) exit 1
+            }
+
+            exit 0
+        }
+    '
+}
+
+# ==================================================
+# Download: curl or wget
+# ==================================================
+
+fetch() {
+    url=$1
+    dest=$2
+    tmp="${dest}.tmp"
+    tries=0
+
+    while [ "$tries" -lt 3 ]; do
+        tries=$((tries+1))
+        rm -f "$tmp"
+
+        if command -v curl >/dev/null 2>&1; then
+            if curl -fLsS \
+                --connect-timeout 15 \
+                --max-time 180 \
+                "$url" \
+                -o "$tmp" &&
+                [ -s "$tmp" ]; then
+
+                mv "$tmp" "$dest"
+                return 0
+            fi
+        fi
+
+        if command -v wget >/dev/null 2>&1; then
+            if wget -q \
+                -O "$tmp" \
+                "$url" &&
+                [ -s "$tmp" ]; then
+
+                mv "$tmp" "$dest"
+                return 0
+            fi
+        fi
+
+        sleep 2
+    done
+
+    rm -f "$tmp"
+    fail "Letöltési hiba: $url (curl/wget)"
+}
+
+# ==================================================
+# Package management
+# ==================================================
+
+pkg_exec() {
+    act=$1
+    shift
+
+    n=0
+    out=/tmp/smarthome-pkg-$$.log
+
+    while :; do
+        n=$((n+1))
+
+        if "$PKG" "$act" "$@" >"$out" 2>&1; then
+            cat "$out"
+            rm -f "$out"
+            return 0
+        fi
+
+        cat "$out"
+
+        if grep -Eiq \
+            'Could not lock|Resource temporarily unavailable|database is locked|Unable to lock|Failed to lock' \
+            "$out" &&
+            [ "$n" -lt 60 ]; then
+
+            msg "Csomagkezelő zárolt ($n/60)"
+            sleep 5
+        else
+            rm -f "$out"
+            return 1
+        fi
+    done
+}
+
+pkg_update() {
+    pkg_exec update ||
+        fail "Csomaglista frissítési hiba"
+}
+
+pkg_add() {
+    if [ "$PKG" = apk ]; then
+        pkg_exec add "$@"
+    else
+        pkg_exec install "$@"
+    fi
+}
+
+pkg_try() {
+    pkg_add "$@" ||
+        warn "Opcionális csomag: $*"
+}
+
+# ==================================================
+# Current stable OpenWrt release
+# ==================================================
+
+stable_release() {
+    fetch \
+        https://downloads.openwrt.org/.versions.json \
+        /tmp/smarthome-versions.json
+
+    need jsonfilter
+
+    STABLE=$(jsonfilter \
+        -i /tmp/smarthome-versions.json \
+        -e '@.stable_version' \
+        2>/dev/null || true)
+
+    [ -n "$STABLE" ] ||
+        fail "Nem állapítható meg a hivatalos stable verzió"
+
+    case "$STABLE" in
+        *[!0-9.]*)
+            fail "Érvénytelen stable verzió: $STABLE"
+            ;;
+    esac
+
+    ver_ge "$STABLE" 25.12.0 ||
+        fail "A stable kiadás nem felel meg a követelménynek: $STABLE"
+
+    msg "Hivatalos stable: $STABLE"
+}
+
+# ==================================================
+# Automatic continuation - procd
+# ==================================================
+
+write_resume_service() {
+    cat > "$INIT" <<'EOS'
+#!/bin/sh /etc/rc.common
+
+USE_PROCD=1
+START=98
+STOP=12
+
+start_service() {
+    [ -r /etc/smarthome-installer/install.sh ] ||
+        return 0
+
+    case "$(cat /etc/smarthome-installer/status 2>/dev/null)" in
+        firmware-varakozas|extroot-varakozas|telepites-folyamatban|networkplus-varakozas)
+            ;;
+        *)
+            return 0
+            ;;
+    esac
+
+    procd_open_instance
+
+    procd_set_param command /bin/sh -c 'sleep 45; exec /bin/sh /etc/smarthome-installer/install.sh --resume >> /etc/smarthome-installer/install.log 2>&1'
+
+    procd_set_param term_timeout 10
+
+    procd_close_instance
+}
+EOS
+
+    chmod 755 "$INIT"
+
+    "$INIT" enable ||
+        fail "Indító engedélyezési hiba"
+}
+
+# ==================================================
+# Fallback automatic continuation
+# ==================================================
+
+install_fallback() {
+    rc=/etc/rc.local
+
+    [ -f "$rc" ] ||
+        printf '#!/bin/sh\nexit 0\n' > "$rc"
+
+    if ! grep -q '^# SZSMARTHOME-V23$' "$rc"; then
+        sed -i '/^exit 0[[:space:]]*$/d' "$rc"
+
+        cat >> "$rc" <<'EOS'
+# SZSMARTHOME-V23
+(
+    sleep 100
+
+    case "$(cat /etc/smarthome-installer/status 2>/dev/null)" in
+        firmware-varakozas|extroot-varakozas|telepites-folyamatban|networkplus-varakozas)
+            /bin/sh /etc/smarthome-installer/install.sh --resume >>/etc/smarthome-installer/install.log 2>&1
+            ;;
+    esac
+) &
+exit 0
+EOS
+    fi
+
+    chmod 755 "$rc"
+}
+
+# ==================================================
+# Firmware profile detection
+# ==================================================
+
+select_firmware() {
+    BOARD=$(cat /tmp/sysinfo/board_name 2>/dev/null || true)
+
+    [ -n "$BOARD" ] ||
+        fail "Nem azonosítható a board_name"
+
+    case "$BOARD" in
+        *[!a-zA-Z0-9,._-]*)
+            fail "Érvénytelen hardverazonosító"
+            ;;
+    esac
+
+    PROFILE=$(printf '%s' "$BOARD" | tr ',' '_')
+
+    case "$PROFILE" in
+        *[!a-zA-Z0-9._-]*|'')
+            fail "Érvénytelen firmware-profil: $PROFILE"
+            ;;
+    esac
+
+    msg "Router azonosító: $BOARD"
+    msg "Firmware-profil: $PROFILE"
+
+    base="https://downloads.openwrt.org/releases/$STABLE/targets/$TARGET"
+
+    fetch \
+        "$base/profiles.json" \
+        /tmp/smarthome-profiles.json
+
+    fetch \
+        "$base/sha256sums" \
+        /tmp/smarthome-sha256sums
+
+    imgs=$(jsonfilter \
+        -i /tmp/smarthome-profiles.json \
+        -e "@.profiles['$PROFILE'].images[*].name" \
+        2>/dev/null || true)
+
+    selected=""
+    count=0
+
+    for f in $imgs; do
+        case "$f" in
+            *-sysupgrade.bin|*-sysupgrade.itb|*-sysupgrade.tar.gz)
+                case "$f" in
+                    *[!a-zA-Z0-9._-]*)
+                        continue
+                        ;;
+                esac
+
+                selected=$f
+                count=$((count+1))
+                ;;
+        esac
+    done
+
+    if [ "$count" -ne 1 ]; then
+        msg "Firmware keresése a hivatalos SHA256-listában"
+
+        selected=$(awk -v profile="$PROFILE" '
+            {
+                f=$2
+                sub(/^\*/, "", f)
+
+                marker="-" profile "-"
+
+                if (index(f,marker)>0 &&
+                    f ~ /-sysupgrade\.(bin|itb|tar\.gz)$/) {
+                    print f
+                }
+            }
+        ' /tmp/smarthome-sha256sums)
+
+        count=$(printf '%s\n' "$selected" |
+            sed '/^$/d' |
+            wc -l |
+            tr -d ' ')
+    fi
+
+    [ "$count" -eq 1 ] ||
+        fail "Nem található egyetlen egyértelmű sysupgrade firmware a $PROFILE profilhoz (találat: $count)"
+
+    case "$selected" in
+        *[!a-zA-Z0-9._-]*|'')
+            fail "Érvénytelen firmware-fájlnév: $selected"
+            ;;
+    esac
+
+    target_file=$(printf '%s' "$TARGET" | tr '/' '-')
+
+    case "$selected" in
+        "openwrt-$STABLE-$target_file-$PROFILE-"*"-sysupgrade.bin"|"openwrt-$STABLE-$target_file-$PROFILE-"*"-sysupgrade.itb"|"openwrt-$STABLE-$target_file-$PROFILE-"*"-sysupgrade.tar.gz")
+            ;;
+        *)
+            fail "A firmware neve nem egyezik az elvárt hardverrel: $selected"
+            ;;
+    esac
+
+    expected=$(awk -v f="$selected" '
+        {
+            name=$2
+            sub(/^\*/, "", name)
+
+            if (name==f) {
+                print $1
+            }
+        }
+    ' /tmp/smarthome-sha256sums)
+
+    [ -n "$expected" ] ||
+        fail "Nem található SHA256 ellenőrzőösszeg: $selected"
+
+    case "$expected" in
+        *[!0-9a-fA-F]*|'')
+            fail "Érvénytelen SHA256 érték"
+            ;;
+    esac
+
+    [ "${#expected}" -eq 64 ] ||
+        fail "Hibás SHA256 ellenőrzőösszeg"
+
+    msg "Firmware: $selected"
+
+    fetch \
+        "$base/$selected" \
+        /tmp/smarthome-sysupgrade.bin
+
+    actual=$(sha256sum /tmp/smarthome-sysupgrade.bin |
+        awk '{print $1}')
+
+    [ "$expected" = "$actual" ] ||
+        fail "Firmware SHA256 ellenőrzés sikertelen"
+
+    msg "Firmware SHA256: OK"
+}
+
+# ==================================================
+# Firmware upgrade - v23
+# ==================================================
+
+firmware_upgrade() {
+    stable_release
+    select_firmware
+
+    mkdir -p \
+        "$STATE" \
+        /tmp/smarthome-upgrade/etc/config \
+        /tmp/smarthome-upgrade/etc/uci-defaults \
+        /tmp/smarthome-upgrade/etc/smarthome-installer \
+        /tmp/smarthome-upgrade/etc/init.d
+
+    for file in network wireless dhcp firewall dropbear; do
+        if [ -f "/etc/config/$file" ]; then
+            cp -p \
+                "/etc/config/$file" \
+                "/tmp/smarthome-upgrade/etc/config/$file"
+        fi
+    done
+
+    if [ -f /etc/shadow ]; then
+        cp -p \
+            /etc/shadow \
+            /tmp/smarthome-upgrade/etc/shadow
+    fi
+
+    if [ -d /etc/dropbear ]; then
+        cp -a \
+            /etc/dropbear \
+            /tmp/smarthome-upgrade/etc/dropbear
+    fi
+
+    if [ "$0" != "$SCRIPT" ]; then
+        cp "$0" "$SCRIPT" ||
+            fail "Telepítő nem menthető"
+    fi
+
+    chmod 755 "$SCRIPT"
+
+    write_resume_service
+    install_fallback
+
+    echo "$STABLE" > "$STATE/target-version"
+
+    set_status firmware-varakozas
+
+    cp "$SCRIPT" \
+        /tmp/smarthome-upgrade/etc/smarthome-installer/install.sh
+
+    cp "$STATUS" \
+        /tmp/smarthome-upgrade/etc/smarthome-installer/status
+
+    cp "$INIT" \
+        /tmp/smarthome-upgrade/etc/init.d/smarthome-installer
+
+    cp /etc/rc.local \
+        /tmp/smarthome-upgrade/etc/rc.local
+
+    mkdir -p /tmp/smarthome-upgrade/etc/rc.d
+
+    ln -sf \
+        ../init.d/smarthome-installer \
+        /tmp/smarthome-upgrade/etc/rc.d/S98smarthome-installer
+
+    echo "$STABLE" \
+        > /tmp/smarthome-upgrade/etc/smarthome-installer/target-version
+
+    cat > /tmp/smarthome-upgrade/etc/uci-defaults/99-smarthome-v23 <<'EOS'
+#!/bin/sh
+
+[ -x /etc/init.d/smarthome-installer ] || exit 1
+
+/etc/init.d/smarthome-installer enable || exit 1
+
+exit 0
+EOS
+
+    chmod 755 \
+        /tmp/smarthome-upgrade/etc/uci-defaults/99-smarthome-v23
+
+    tar -C /tmp/smarthome-upgrade \
+        -czf /tmp/smarthome-preserve.tar.gz etc ||
+        fail "Firmware átviteli archívumhiba"
+
+    tar -tzf \
+        /tmp/smarthome-preserve.tar.gz >/dev/null ||
+        fail "Hibás átviteli archívum"
+
+    msg "Firmware-kompatibilitás ellenőrzése"
+
+    sysupgrade -T \
+        -f /tmp/smarthome-preserve.tar.gz \
+        /tmp/smarthome-sysupgrade.bin ||
+        fail "A sysupgrade elutasította a firmware-t"
+
+    msg "Firmware telepítése és újraindítása: $STABLE"
+
+    # v23:
+    # A sysupgrade leallitja az SSH kapcsolatokat.
+    # Az exec lecsereli a telepito folyamatat.
+    # Nincs tovabbi, felrevezeto HIBA uzenet.
+    # A tenyleges sikeresseget az uj rendszer ellenorzi.
+
+    sync
+
+    exec sysupgrade \
+        -f /tmp/smarthome-preserve.tar.gz \
+        /tmp/smarthome-sysupgrade.bin
+}
+
+# ==================================================
+# Version gate
+# ==================================================
+
+version_gate() {
+    check_os
+    require_internal
+
+    if ver_ge "$VER" 25.12.0; then
+        [ "$PKG" = apk ] ||
+            fail "OpenWrt 25.12 vagy újabb rendszerhez apk szükséges"
+
+        return 0
+    fi
+
+    stable_release
+
+    if ! ver_ge "$VER" 24.10.0; then
+        warn "OpenWrt $VER: a 24.10 előtti rendszerről közvetlenül a legújabb stable kiadásra frissítés nem garantált."
+        warn "A hálózati beállítások elveszhetnek, vagy a router helyreállítást igényelhet."
+    fi
+
+    printf '\n[Telepítő] Frissítsem az OpenWrt %s rendszert a hivatalos stable %s kiadásra? (i/n): ' \
+        "$VER" "$STABLE"
+
+    IFS= read -r answer ||
+        fail "Nincs válasz"
+
+    case "$answer" in
+        i|I|igen|IGEN|y|Y|yes|YES)
+            firmware_upgrade
+            ;;
+        *)
+            fail "A telepítés megszakadt; firmware-frissítés nélkül nem folytatható"
+            ;;
+    esac
+}
+
+# ==================================================
+# USB device discovery
+# ==================================================
+
+disk_mounts() {
+    awk -v d="$1" '
+        ($1==d ||
+         (index($1,d)==1 &&
+          substr($1,length(d)+1)~/^[0-9]+$/)) {
+            print $1,$2
+        }
+    ' /proc/mounts
+}
+
+disk_swaps() {
+    awk -v d="$1" '
+        NR>1 &&
+        ($1==d ||
+         (index($1,d)==1 &&
+          substr($1,length(d)+1)~/^[0-9]+$/)) {
+            print $1
+        }
+    ' /proc/swaps
+}
+
+select_disk() {
+    disks=""
+    n=0
+
+    for p in /sys/block/sd*; do
+        [ -f "$p/size" ] || continue
+
+        d=/dev/${p##*/}
+        [ -b "$d" ] || continue
+
+        n=$((n+1))
+        disks="$disks $d"
+
+        size=$(awk -v s="$(cat "$p/size")" \
+            'BEGIN {printf "%.1f",s*512/1000000000}')
+
+        printf '%s. %s (%s GB)\n' "$n" "$d" "$size"
+    done
+
+    [ "$n" -gt 0 ] ||
+        fail "Nincs USB meghajtó"
+
+    if [ "$n" -eq 1 ]; then
+        DISK=$(echo "$disks" | awk '{print $1}')
+        msg "Automatikus meghajtó: $DISK"
+    else
+        printf 'Törlendő meghajtó sorszáma (1-%s): ' "$n"
+
+        IFS= read -r ch ||
+            fail "Nincs választás"
+
+        case "$ch" in
+            ''|*[!0-9]*)
+                fail "Érvénytelen választás"
+                ;;
+        esac
+
+        [ "$ch" -ge 1 ] &&
+        [ "$ch" -le "$n" ] ||
+            fail "Érvénytelen sorszám"
+
+        i=0
+
+        for d in $disks; do
+            i=$((i+1))
+
+            if [ "$i" -eq "$ch" ]; then
+                DISK=$d
+            fi
+        done
+    fi
+
+    [ -b "$DISK" ] ||
+        fail "A meghajtó nem létezik"
+
+    disk_mounts "$DISK" |
+        awk '$2!="/mnt" {bad=1} END{exit bad?1:0}' ||
+        fail "Foglalt/rendszerlemez: $DISK"
+
+    [ -z "$(disk_swaps "$DISK")" ] ||
+        fail "Aktív swap: $DISK"
+
+    [ "$(cat /sys/block/${DISK##*/}/size)" -ge 12582912 ] ||
+        fail "Legalább 6 GiB szükséges"
+
+    msg "A $DISK teljes tartalma automatikusan törlődik!"
+}
+
+# ==================================================
+# fstab
+# ==================================================
+
+clear_fstab() {
+    while :; do
+        section=""
+
+        for s in $(uci -q show fstab |
+            sed -n 's/^fstab\.\([^.=]*\)=mount$/\1/p'); do
+
+            t=$(uci -q get "fstab.$s.target" || true)
+
+            case "$t" in
+                /overlay|/mnt)
+                    section=$s
+                    break
+                    ;;
+            esac
+        done
+
+        [ -n "$section" ] || break
+
+        uci -q delete "fstab.$section" ||
+            fail "fstab törlési hiba"
+    done
+}
+
+configure_mounts() {
+    clear_fstab
+
+    uci set fstab.overlay=mount
+    uci set "fstab.overlay.uuid=$1"
+    uci set fstab.overlay.target=/overlay
+    uci set fstab.overlay.enabled=1
+
+    uci set fstab.data=mount
+    uci set "fstab.data.uuid=$2"
+    uci set fstab.data.target=/mnt
+    uci set fstab.data.enabled=1
+
+    uci -q get 'fstab.@global[0]' >/dev/null 2>&1 ||
+        uci add fstab global >/dev/null
+
+    uci set 'fstab.@global[0].delay_root=15'
+    uci commit fstab
+}
+
+# ==================================================
+# Extroot
+# ==================================================
+
+prepare_extroot() {
+    check_os
+    require_internal
+
+    ver_ge "$VER" 25.12.0 ||
+        fail "OpenWrt 25.12.0 vagy újabb kell"
+
+    [ "$PKG" = apk ] ||
+        fail "apk csomagkezelő szükséges"
+
+    [ -d /overlay/upper ] ||
+        fail "Hiányzik az /overlay/upper"
+
+    [ "$(df -Pk /overlay | awk 'NR==2{print $4}')" -ge 5120 ] ||
+        fail "Legalább 5 MiB belső flash hely kell"
+
+    pkg_update
+
+    pkg_add \
+        block-mount \
+        kmod-usb-storage \
+        kmod-fs-ext4 \
+        e2fsprogs \
+        parted ||
+        fail "Extroot csomaghiba"
+
+    for bin in mkfs.ext4 parted block cmp; do
+        need "$bin"
+    done
+
+    (set -o pipefail) 2>/dev/null ||
+        fail "Nem támogatott shell pipefail"
+
+    select_disk
+
+    if [ -x /etc/init.d/blockd ]; then
+        /etc/init.d/blockd stop ||
+            fail "blockd leállítási hiba"
+    fi
+
+    for mp in $(disk_mounts "$DISK" |
+        awk '$2=="/mnt"{print $2}'); do
+
+        umount "$mp" ||
+            fail "Foglalt csatolás: $mp"
+    done
+
+    [ -z "$(disk_mounts "$DISK")" ] ||
+        fail "A lemez még csatolva van"
+
+    mkdir -p "$STATE"
+
+    if [ -f /etc/config/fstab ]; then
+        cp -p \
+            /etc/config/fstab \
+            "$STATE/fstab.before-install"
+    fi
+
+    rm -f \
+        "$STATE"/step-*.ok \
+        "$STATE/database-initialized" \
+        "$STATE/zigbee-error"
+
+    clear_fstab
+    uci commit fstab
+
+    set_status elokeszites-folyamatban
+
+    parted -s "$DISK" mklabel gpt ||
+        fail "GPT hiba"
+
+    parted -s "$DISK" \
+        mkpart primary ext4 1MiB 4097MiB ||
+        fail "Első partíció hiba"
+
+    parted -s "$DISK" \
+        mkpart primary ext4 4097MiB 100% ||
+        fail "Második partíció hiba"
+
+    command -v partprobe >/dev/null 2>&1 &&
+        partprobe "$DISK" || true
+
+    sleep 3
+
+    P1=${DISK}1
+    P2=${DISK}2
+
+    [ -b "$P1" ] &&
+    [ -b "$P2" ] ||
+        fail "A partíciók nem jelentek meg"
+
+    [ -z "$(disk_mounts "$DISK")" ] ||
+        fail "Lemez újracsatolódott, nem formázunk"
+
+    mkfs.ext4 -F -L szel-extroot "$P1" ||
+        fail "Extroot formázási hiba"
+
+    [ -z "$(disk_mounts "$DISK")" ] ||
+        fail "Lemez újracsatolódott formázás közben"
+
+    mkfs.ext4 -F -L szel-data "$P2" ||
+        fail "Adatpartíció formázási hiba"
+
+    [ -z "$(disk_mounts "$DISK")" ] ||
+        fail "Lemez újracsatolódott formázás után"
+
+    mkdir -p "$MNT" "$DATA"
+
+    mount -t ext4 "$P1" "$MNT" ||
+        fail "Extroot mount hiba"
+
+    mount -t ext4 "$P2" "$DATA" ||
+        fail "Adat mount hiba"
+
+    U1=$(block info "$P1" |
+        sed -n 's/.*UUID="\([^"]*\)".*/\1/p' |
+        head -n 1)
+
+    U2=$(block info "$P2" |
+        sed -n 's/.*UUID="\([^"]*\)".*/\1/p' |
+        head -n 1)
+
+    [ -n "$U1" ] &&
+    [ -n "$U2" ] ||
+        fail "Nem olvasható az UUID"
+
+    configure_mounts "$U1" "$U2"
+
+    mkdir -p "$STATE"
+
+    if [ "$0" != "$SCRIPT" ]; then
+        cp "$0" "$SCRIPT" ||
+            fail "Telepítő másolási hiba"
+    fi
+
+    chmod 755 "$SCRIPT"
+
+    echo "$U1" > "$STATE/extroot.uuid"
+    echo "$U2" > "$STATE/data.uuid"
+
+    write_resume_service
+    install_fallback
+
+    set_status extroot-varakozas
+
+    mkdir -p /tmp/smarthome-copyroot
+
+    mount --bind /overlay /tmp/smarthome-copyroot ||
+        fail "Overlay bind hiba"
+
+    (
+        set -o pipefail
+
+        tar -C /tmp/smarthome-copyroot -cf - . |
+            tar -C "$MNT" -xf -
+    ) || fail "Overlay másolási hiba"
+
+    umount /tmp/smarthome-copyroot ||
+        fail "Bind umount hiba"
+
+    for f in \
+        etc/config/fstab \
+        etc/smarthome-installer/install.sh \
+        etc/init.d/smarthome-installer; do
+
+        [ -f "$MNT/upper/$f" ] ||
+            fail "Nem másolódott: $f"
+    done
+
+    sync
+
+    umount "$DATA" ||
+        fail "Adat umount hiba"
+
+    umount "$MNT" ||
+        fail "Extroot umount hiba"
+
+    msg "Extroot kész; újraindítás"
+
+    reboot
+}
+
+# ==================================================
+# Extroot verification
+# ==================================================
+
+mounted_uuid() {
+    exp=$1
+    mp=$2
+
+    dev=$(awk -v m="$mp" \
+        '$2==m && $3=="ext4" {print $1;exit}' \
+        /proc/mounts)
+
+    [ -n "$dev" ] || return 1
+
+    real=$(block info "$dev" 2>/dev/null |
+        sed -n 's/.*UUID="\([^"]*\)".*/\1/p' |
+        head -n 1)
+
+    [ "$real" = "$exp" ]
+}
+
+check_extroot() {
+    [ -s "$STATE/extroot.uuid" ] &&
+    [ -s "$STATE/data.uuid" ] ||
+        fail "Hiányzik az extroot állapot"
+
+    mounted_uuid "$(cat "$STATE/extroot.uuid")" /overlay ||
+        fail "Nem az elvárt extroot aktív"
+
+    mounted_uuid "$(cat "$STATE/data.uuid")" /mnt ||
+        fail "Hiányzó /mnt adatpartíció"
+}
+
+# ==================================================
+# Backups
+# ==================================================
+
+backup_once() {
+    mkdir -p "$STATE/backup"
+
+    [ ! -f "$1" ] ||
+    [ -f "$STATE/backup/$2" ] ||
+        cp -p "$1" "$STATE/backup/$2"
+}
+
+# ==================================================
+# Hungarian Domoticz database
+# ==================================================
+
+setup_database() {
+    [ -f "$STATE/database-initialized" ] &&
+        return 0
+
+    /etc/init.d/domoticz stop 2>/dev/null || true
+
+    mkdir -p \
+        /lib/domoticz \
+        "$DOMPLUG" \
+        "$STATE/backup" \
+        "$DOMWEB/templates"
+
+    backup_once \
+        /lib/domoticz/domoticz.db \
+        domoticz.db.original
+
+    fetch \
+        "$FW/Database_HU/domoticz.db" \
+        /lib/domoticz/domoticz.db
+
+    rm -f \
+        /lib/domoticz/domoticz.db-wal \
+        /lib/domoticz/domoticz.db-shm
+
+    touch "$STATE/database-initialized"
+}
+
+# ==================================================
+# Python environment
+# ==================================================
+
+configure_python_path() {
+    [ -f /etc/init.d/domoticz ] ||
+        return 1
+
+    if ! grep -q '^# Szelessav Domoticz venv$' \
+        /etc/init.d/domoticz; then
+
+        sed -i \
+            '1a\# Szelessav Domoticz venv\nexport VIRTUAL_ENV=/opt/smarthome/domoticz-venv\nexport PATH="/opt/smarthome/domoticz-venv/bin:$PATH"' \
+            /etc/init.d/domoticz
+    fi
+}
+
+# ==================================================
+# Domoticz and MQTT configuration
+# ==================================================
+
+configure_services() {
+    msg "Szélessáv firmware Domoticz/MQTT konfiguráció"
+
+    fetch \
+        "$FW/config/domoticz" \
+        /tmp/smarthome-domoticz-config
+
+    fetch \
+        "$FW/init.d/domoticz" \
+        /tmp/smarthome-domoticz-init
+
+    grep -q 'config ' /tmp/smarthome-domoticz-config ||
+        fail "Érvénytelen Domoticz UCI config"
+
+    grep -q '^#!/' /tmp/smarthome-domoticz-init ||
+        fail "Érvénytelen Domoticz init"
+
+    /etc/init.d/domoticz stop 2>/dev/null || true
+
+    backup_once \
+        /etc/config/domoticz \
+        domoticz.config.original
+
+    backup_once \
+        /etc/init.d/domoticz \
+        domoticz.init.original
+
+    cp /tmp/smarthome-domoticz-config \
+        /etc/config/domoticz
+
+    cp /tmp/smarthome-domoticz-init \
+        /etc/init.d/domoticz
+
+    chmod 755 /etc/init.d/domoticz
+
+    rm -f /etc/init.d/domoticz.apk-new
+
+    sed -i \
+        's/user "domoticz"/user "root"/g;s|/var/lib|/lib|g' \
+        /etc/init.d/domoticz
+
+    sed -i \
+        's|/var/lib|/lib|g' \
+        /etc/config/domoticz
+
+    uci set 'domoticz.@domoticz[0].userdata=/lib/domoticz/'
+    uci commit domoticz
+
+    configure_python_path
+
+    mkdir -p /etc/mosquitto
+
+    MOSQ=/etc/mosquitto/mosquitto.conf
+
+    touch "$MOSQ"
+
+    backup_once \
+        "$MOSQ" \
+        mosquitto.conf.original
+
+    backup_once \
+        /etc/config/mosquitto \
+        mosquitto.uci.original
+
+    sed -i \
+        '/^[[:space:]]*allow_anonymous[[:space:]]*$/d' \
+        "$MOSQ"
+
+    grep -Eq \
+        '^[[:space:]]*user[[:space:]]+root[[:space:]]*$' \
+        "$MOSQ" ||
+        echo 'user root' >> "$MOSQ"
+
+    grep -Eq \
+        '^[[:space:]]*allow_anonymous[[:space:]]+true[[:space:]]*$' \
+        "$MOSQ" ||
+        echo 'allow_anonymous true' >> "$MOSQ"
+
+    uci -q get mosquitto.owrt >/dev/null 2>&1 ||
+        uci set mosquitto.owrt=owrt
+
+    uci -q get mosquitto.mosquitto >/dev/null 2>&1 ||
+        uci set mosquitto.mosquitto=mosquitto
+
+    uci set mosquitto.owrt.use_uci=1
+    uci set mosquitto.mosquitto.log_dest=syslog
+    uci set mosquitto.mosquitto.allow_anonymous=true
+    uci set mosquitto.mosquitto.port=1883
+
+    uci commit mosquitto
+}
+
+# ==================================================
+# Git
+# ==================================================
+
+git_clone() {
+    url=$1
+    dir=$2
+    branch=${3:-}
+
+    if [ -d "$dir/.git" ]; then
+        git -C "$dir" pull --ff-only ||
+            fail "Git frissítési hiba: $dir"
+
+        git -C "$dir" \
+            submodule update --init --recursive ||
+            fail "Git submodule hiba: $dir"
+
+    elif [ -e "$dir" ]; then
+        fail "Nem Git repository: $dir"
+
+    else
+        mkdir -p "$(dirname "$dir")"
+
+        if [ -n "$branch" ]; then
+            git clone \
+                -b "$branch" \
+                --recurse-submodules \
+                "$url" "$dir" ||
+                fail "Git clone hiba: $url"
+        else
+            git clone "$url" "$dir" ||
+                fail "Git clone hiba: $url"
+        fi
+    fi
+}
+
+# ==================================================
+# Domoticz plugins
+# ==================================================
+
+plugin() {
+    repo=$1
+    name=$2
+    dir="$DOMPLUG/$name"
+
+    git_clone "$GIT/$repo.git" "$dir"
+
+    [ -f "$dir/plugin.py" ] ||
+        fail "Hiányzik plugin.py: $repo"
+
+    if [ -d "$dir/viewer" ]; then
+        mkdir -p "$DOMWEB/templates"
+
+        find "$dir/viewer" \
+            -maxdepth 1 \
+            -type f \
+            \( -name '*.js' -o -name '*.json' -o -name '*.html' \) \
+            -exec cp -f '{}' "$DOMWEB/templates/" \;
+    fi
+}
+
+install_plugins() {
+    plugin Domoticz-DSVT DSVT_HMV_ZONE_12
+    plugin Domoticz-ASC-Shutter-Controller ASC_Shutter_Redony
+    plugin Domoticz-Automatic-Watering-System Automatic_watering
+    plugin Domoticz-JEK-Presence-Switch JelenletKapcsolo
+    plugin Domoticz-Solar-Collector NKV_Napkollektor_Vezerlo
+    plugin domoticz-ir-climate-controller IR_climate_controller
+    plugin ADA_P1_meter_for_Domoticz ADA_P1_meter
+    plugin HomeWizard-Wifi-p1-plugin-Extended HomeWizard-Wifi-p1-plugin-Extended
+    plugin EV_Charge_Control EV_Charge_Control
+}
+
+# ==================================================
+# Szélessáv themes
+# ==================================================
+
+install_themes() {
+    git_clone \
+        "$GIT/OpenWrt-Szelessav-Theme.git" \
+        /opt/smarthome/OpenWrt-Szelessav-Theme
+
+    (
+        cd /opt/smarthome/OpenWrt-Szelessav-Theme
+        sh install.sh
+    ) || fail "LuCI téma hiba"
+
+    git_clone \
+        "$GIT/Domoticz-Szelessav-Themes.git" \
+        /opt/smarthome/Domoticz-Szelessav-Themes
+
+    for theme in szelessav_dark szelessav_light; do
+        src=/opt/smarthome/Domoticz-Szelessav-Themes/$theme
+
+        [ -d "$src" ] ||
+            fail "Hiányzik a téma: $theme"
+
+        mkdir -p "$DOMWEB/styles/$theme"
+
+        cp -R "$src/." "$DOMWEB/styles/$theme/"
+    done
+}
+
+# ==================================================
+# Presence
+# ==================================================
+
+install_presence() {
+    fetch \
+        "$RAW/openwrt-presence/main/install.sh" \
+        /tmp/smarthome-presence.sh
+
+    sh /tmp/smarthome-presence.sh ||
+        fail "Presence hiba"
+}
+
+# ==================================================
+# MemoryLogging
+# ==================================================
+
+install_memory() {
+    mkdir -p /lib/domoticz /etc/crontabs
+
+    fetch \
+        "$FW/MemoryLogging.sh" \
+        /lib/domoticz/MemoryLogging.sh
+
+    chmod 755 /lib/domoticz/MemoryLogging.sh
+
+    fetch \
+        "$FW/crontabs/root" \
+        /tmp/smarthome-crontab
+
+    touch /etc/crontabs/root
+
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+            ''|'#'*) continue ;;
+        esac
+
+        grep -Fqx -- "$line" /etc/crontabs/root ||
+            echo "$line" >> /etc/crontabs/root
+
+    done < /tmp/smarthome-crontab
+
+    /etc/init.d/cron restart
+}
+
+# ==================================================
+# Zigbee stable9
+# ==================================================
+
+zigbee_install() {
+    msg "Zigbee stable9 Python függőségek"
+
+    pkg_add \
+        python3 \
+        python3-pip \
+        python3-cffi \
+        python3-cryptography \
+        git-http \
+        kmod-usb-serial ||
+        return 1
+
+    python3 -m venv --help >/dev/null 2>&1 ||
+        pkg_try python3-venv
+
+    python3 -m venv --help >/dev/null 2>&1 ||
+        return 1
+
+    pkg_add \
+        kmod-usb-serial-cp210x \
+        kmod-usb-serial-ch341 \
+        kmod-usb-serial-ftdi \
+        python3-aiohttp \
+        python3-attrs \
+        python3-jsonschema \
+        python3-cryptodome \
+        python3-voluptuous \
+        python3-typing-extensions \
+        python3-urllib3 \
+        python3-certifi || {
+
+        warn "Némely opcionális Zigbee csomag nem elérhető; egyenként próbálom"
+
+        for p in \
+            kmod-usb-serial-cp210x \
+            kmod-usb-serial-ch341 \
+            kmod-usb-serial-ftdi \
+            python3-aiohttp \
+            python3-attrs \
+            python3-jsonschema \
+            python3-cryptodome \
+            python3-voluptuous \
+            python3-typing-extensions \
+            python3-urllib3 \
+            python3-certifi; do
+
+            pkg_try "$p"
+        done
+    }
+
+    git_clone \
+        https://github.com/zigbeefordomoticz/Domoticz-Zigbee.git \
+        "$DOMPLUG/Domoticz-Zigbee" \
+        stable9
+
+    [ -x "$VENV/bin/python" ] ||
+        python3 -m venv \
+            --system-site-packages \
+            "$VENV" ||
+        return 1
+
+    sed -i \
+        's/^include-system-site-packages = .*/include-system-site-packages = true/' \
+        "$VENV/pyvenv.cfg"
+
+    "$VENV/bin/python" -c \
+        'import cryptography,cffi,jsonschema' ||
+        return 1
+
+    "$VENV/bin/python" - \
+        "$DOMPLUG/Domoticz-Zigbee/requirements.txt" \
+        "$DOMPLUG/Domoticz-Zigbee/constraints.txt" \
+        "$STATE" <<'PY' || return 1
+import re
+import sys
+import importlib.metadata as m
+from pathlib import Path
+
+req, con, out = map(Path, sys.argv[1:])
+
+system = {
+    'cryptography',
+    'cffi',
+    'charset-normalizer',
+    'jsonschema'
+}
+
+def name(s):
+    x = re.match(
+        r'^([A-Za-z0-9][A-Za-z0-9_.-]*)',
+        s
+    )
+    return (
+        re.sub(r'[-_.]+', '-', x.group(1)).lower()
+        if x else ''
+    )
+
+r = [
+    s.strip()
+    for s in req.read_text().splitlines()
+    if s.strip()
+    and not s.lstrip().startswith('#')
+    and not re.match(
+        r'^(-c|--constraint)(\s|=|$)',
+        s.strip()
+    )
+    and name(s.strip()) not in system
+]
+
+c = [
+    s.strip()
+    for s in con.read_text().splitlines()
+    if s.strip()
+    and not s.lstrip().startswith('#')
+    and name(s.strip()) not in system
+]
+
+for p in sorted(system):
+    c.append(p + '==' + m.version(p))
+
+(out / 'zigbee-req-v23.txt').write_text(
+    '\n'.join(r) + '\n'
+)
+
+(out / 'zigbee-con-v23.txt').write_text(
+    '\n'.join(c) + '\n'
+)
+PY
+
+    "$VENV/bin/python" -m pip install \
+        --disable-pip-version-check \
+        --prefer-binary \
+        --only-binary=:all: \
+        -c "$STATE/zigbee-con-v23.txt" \
+        -r "$STATE/zigbee-req-v23.txt" ||
+        return 1
+
+    "$VENV/bin/python" -m pip check ||
+        return 1
+
+    "$VENV/bin/python" -c \
+        'import zigpy,cryptography,cffi,jsonschema' ||
+        return 1
+
+    git -C "$DOMPLUG/Domoticz-Zigbee" \
+        submodule update --init --recursive ||
+        return 1
+
+    configure_python_path ||
+        return 1
+
+    chmod 755 "$DOMPLUG/Domoticz-Zigbee/plugin.py"
+
+    return 0
+}
+
+zigbee_safe() {
+    done_step zigbee &&
+        return 0
+
+    if (zigbee_install); then
+        mark zigbee
+        rm -f "$STATE/zigbee-error"
+        msg "Zigbee függőségek rendben"
+    else
+        touch "$STATE/zigbee-error"
+        warn "Zigbee hiányos; Network+ folytatódik"
+    fi
+}
+
+# ==================================================
+# Domoticz and MQTT verification
+# ==================================================
+
+check_domoticz() {
+    /etc/init.d/domoticz enable ||
+        fail "Domoticz autostart hiba"
+
+    /etc/init.d/mosquitto enable ||
+        fail "MQTT autostart hiba"
+
+    /etc/init.d/mosquitto restart ||
+        fail "MQTT indulási hiba"
+
+    /etc/init.d/domoticz restart ||
+        fail "Domoticz indulási hiba"
+
+    n=0
+
+    while [ "$n" -lt 18 ]; do
+        if curl -fsS --max-time 4 \
+            http://127.0.0.1:8080/ >/dev/null 2>&1; then
+
+            msg "Domoticz HTTP: működik"
+            return 0
+        fi
+
+        n=$((n+1))
+        sleep 5
+    done
+
+    fail "A Domoticz nem válaszol a 8080-as porton. Ellenőrizd: logread | grep -i domoticz"
+}
+
+# ==================================================
+# Network+
+# ==================================================
+
+networkplus_ok() {
+    [ -s /etc/networkplus-install/manifest ] &&
+    [ -x /etc/init.d/networkplus ] &&
+    [ -x /usr/libexec/rpcd/networkplus ]
+}
+
+finish() {
+    networkplus_ok ||
+        fail "Network+ nincs telepítve"
+
+    if [ ! -f "$STATE/zigbee-error" ]; then
+        set_status kesz
+    else
+        set_status kesz-zigbee-hibaval
+    fi
+
+    "$INIT" disable 2>/dev/null || true
+
+    msg "Telepítés befejezve: $(status)"
+}
+
+install_networkplus() {
+    if networkplus_ok; then
+        finish
+        return 0
+    fi
+
+    fetch \
+        "$RAW/openwrt-networkplus/main/install.sh" \
+        /tmp/smarthome-networkplus.sh
+
+    sh /tmp/smarthome-networkplus.sh ||
+        fail "Network+ telepítési hiba"
+
+    finish
+}
+
+# ==================================================
+# Complete SmartHome installation
+# ==================================================
+
+install_stack() {
+    check_os
+    check_extroot
+
+    ver_ge "$VER" 25.12.0 ||
+        fail "OpenWrt 25.12.0 kell"
+
+    [ "$PKG" = apk ] ||
+        fail "apk szükséges"
+
+    set_status telepites-folyamatban
+
+    if ! done_step packages; then
+        pkg_update
+
+        pkg_add \
+            curl \
+            git-http \
+            ca-bundle \
+            unzip \
+            luci \
+            luci-i18n-base-hu \
+            domoticz \
+            mosquitto-nossl \
+            luci-app-mosquitto \
+            python3 \
+            python3-pip \
+            nano ||
+            fail "Alapcsomag hiba"
+
+        pkg_add \
+            mc \
+            adblock-fast \
+            luci-app-adblock-fast \
+            banip \
+            luci-app-banip || {
+
+            warn "Opcionális csomagcsoport nem települt teljesen; egyenként próbálom"
+
+            for p in \
+                mc \
+                adblock-fast \
+                luci-app-adblock-fast \
+                banip \
+                luci-app-banip; do
+
+                pkg_try "$p"
+            done
+        }
+
+        mark packages
+    fi
+
+    mkdir -p /opt/smarthome "$DOMPLUG"
+
+    step database setup_database
+    step fwconfig configure_services
+    step themes install_themes
+    step presence install_presence
+    step plugins install_plugins
+    step memory install_memory
+
+    zigbee_safe
+
+    uci set luci.main.lang=hu
+    uci commit luci
+
+    check_domoticz
+
+    set_status networkplus-varakozas
+
+    install_networkplus
+}
+
+# ==================================================
+# Automatic continuation
+# ==================================================
+
+resume() {
+    case "$(status)" in
+        firmware-varakozas)
+            check_os
+            require_internal
+
+            [ -f "$STATE/target-version" ] ||
+                fail "Hiányzó firmware célverzió"
+
+            goal=$(cat "$STATE/target-version")
+
+            ver_ge "$VER" "$goal" ||
+                fail "A firmware-frissítés nem történt meg: $VER (cél: $goal)"
+
+            [ "$PKG" = apk ] ||
+                fail "A frissítés után nem apk fut"
+
+            prepare_extroot
+            ;;
+
+        extroot-varakozas|telepites-folyamatban)
+            install_stack
+            ;;
+
+        networkplus-varakozas)
+            check_os
+            check_extroot
+            check_domoticz
+            install_networkplus
+            ;;
+
+        kesz|kesz-zigbee-hibaval)
+            msg "Telepítő már lefutott: $(status)"
+            ;;
+
+        *)
+            fail "Ismeretlen folytatási állapot: $(status)"
+            ;;
+    esac
+}
+
+# ==================================================
+# Main
+# ==================================================
+
+case "${1:-}" in
+    ''|--install)
+        acquire_lock
+        version_gate
+        prepare_extroot
+        ;;
+
+    --resume)
+        acquire_lock
+        resume
+        ;;
+
+    --status)
+        echo "Állapot: $(status)"
+
+        if [ -f "$LOG" ]; then
+            tail -n 30 "$LOG"
+        fi
+        ;;
+
+    *)
+        fail "Használat: sh $0 [--install|--resume|--status]"
+        ;;
 esac
-
-GH="https://raw.githubusercontent.com/szelessavalapitvany"
-FIRMWARE="$GH/smarthome-firmware/main/OpenWrt_25"
-TMPDIR_INSTALL="$(mktemp -d /tmp/smarthome.XXXXXX)"
-trap 'rm -rf "$TMPDIR_INSTALL"' EXIT HUP INT TERM
-
-log() { logger -t smarthome_add "$*"; echo "$*"; }
-
-download() {
-	dest="$1"
-	url="$2"
-	mkdir -p "$(dirname "$dest")"
-	curl -fL --retry 3 --connect-timeout 15 -o "${dest}.download" "$url" || {
-		rm -f "${dest}.download"
-		log "ERROR: download failed: $url"
-		exit 1
-	}
-	[ -s "${dest}.download" ] || { log "ERROR: empty file: $url"; exit 1; }
-	mv -f "${dest}.download" "$dest"
-}
-
-# Download the repository as ZIP, without git clone and git history.
-# Try main then master for repositories that use the older default branch.
-repository_zip() {
-	repo="$1"
-	archive="$TMPDIR_INSTALL/repository.zip"
-	rm -f "$archive"
-	for branch in main master; do
-		if curl -fsSL --retry 2 --connect-timeout 15 \
-			-o "$archive" "https://github.com/szelessavalapitvany/$repo/archive/refs/heads/$branch.zip"; then
-			if unzip -t "$archive" >/dev/null 2>&1; then
-				printf '%s\n' "$branch"
-				return 0
-			fi
-		fi
-	done
-	log "ERROR: GitHub ZIP unavailable: $repo"
-	exit 1
-}
-
-extract_repo() {
-	repo="$1"
-	branch="$(repository_zip "$repo")"
-	rm -rf "$TMPDIR_INSTALL/repo"
-	mkdir -p "$TMPDIR_INSTALL/repo"
-	unzip -q "$TMPDIR_INSTALL/repository.zip" -d "$TMPDIR_INSTALL/repo"
-	REPO_ROOT="$TMPDIR_INSTALL/repo/$repo-$branch"
-	[ -d "$REPO_ROOT" ] || { log "ERROR: ZIP layout invalid: $repo"; exit 1; }
-}
-
-log "Starting smart-home installation (database: $DB_LANG)"
-apk update
-apk add curl
-apk add bind-host
-apk add unzip
-apk add domoticz
-apk add git-http
-apk add mosquitto-nossl
-apk add luci-app-mosquitto
-apk add luci-i18n-adblock-fast-hu
-
-log "Installing Domoticz Light/Dark themes"
-mkdir -p /usr/share/domoticz/www/styles
-extract_repo "Domoticz-Szelessav-Themes"
-for theme in szelessav_dark szelessav_light; do
-	[ -d "$REPO_ROOT/$theme" ] || { log "ERROR: missing theme: $theme"; exit 1; }
-	cp -R "$REPO_ROOT/$theme" /usr/share/domoticz/www/styles/
-done
-
-download /usr/share/domoticz/www/favicon.ico "$FIRMWARE/favicon.ico"
-
-log "Installing Domoticz plugins and viewers"
-mkdir -p /etc/domoticz/plugins /usr/share/domoticz/www/templates
-
-install_plugin() {
-	plugin="$1"
-	repo="$2"
-	extract_repo "$repo"
-	dest="/etc/domoticz/plugins/$plugin"
-	mkdir -p "$dest"
-	# Includes plugin.py, translations, support files and subfolders.
-	cp -R "$REPO_ROOT/." "$dest/"
-	# The viewer needs to be visible in Domoticz www/templates.
-	if [ -d "$REPO_ROOT/viewer" ]; then
-		find "$REPO_ROOT/viewer" -maxdepth 1 -type f -exec cp -f {} /usr/share/domoticz/www/templates/ \;
-	fi
-	[ -f "$dest/plugin.py" ] || { log "ERROR: plugin.py missing in $repo"; exit 1; }
-	log "Installed $plugin"
-}
-
-install_plugin ADA_P1_meter ADA_P1_meter_for_Domoticz
-install_plugin ASC_Shutter_Redony Domoticz-ASC-Shutter-Controller
-install_plugin Automatic_watering Domoticz-Automatic-Watering-System
-install_plugin EV_Charge_Control EV_Charge_Control
-install_plugin DSVT_HMV_ZONE_12 Domoticz-DSVT
-install_plugin HomeWizard-Wifi-p1-plugin-Extended HomeWizard-Wifi-p1-plugin-Extended
-install_plugin IR_climate_controller domoticz-ir-climate-controller
-install_plugin JelenletKapcsolo Domoticz-JEK-Presence-Switch
-install_plugin NapkollektorVezerlo Domoticz-Solar-Collector
-
-log "Configuring Domoticz"
-# Az init/config csere leallitas utan tortenik, nehogy a futo szolgaltatasra hasson.
-/etc/init.d/domoticz stop 2>/dev/null || true
-
-download "$TMPDIR_INSTALL/domoticz.config" "$FIRMWARE/config/domoticz"
-download "$TMPDIR_INSTALL/domoticz.init" "$FIRMWARE/init.d/domoticz"
-# Minimalis ellenorzes, nehogy HTML hibaoldalt telepitsunk.
-grep -q 'config ' "$TMPDIR_INSTALL/domoticz.config" || { log "ERROR: invalid Domoticz config"; exit 1; }
-grep -q '^#!/' "$TMPDIR_INSTALL/domoticz.init" || { log "ERROR: invalid Domoticz init"; exit 1; }
-cp -f "$TMPDIR_INSTALL/domoticz.config" /etc/config/domoticz
-cp -f "$TMPDIR_INSTALL/domoticz.init" /etc/init.d/domoticz
-chmod 755 /etc/init.d/domoticz
-rm -f /etc/init.d/domoticz.apk-new
-# A rendszerben a Domoticz root-kent fut a /lib/domoticz irasi joga miatt.
-sed -i 's/user "domoticz"/user "root"/g' /etc/init.d/domoticz
-sed -i 's/\/var\/lib/\/lib/g' /etc/config/domoticz
-sed -i 's/\/var\/lib/\/lib/g' /etc/init.d/domoticz
-uci set 'domoticz.@domoticz[0].userdata=/lib/domoticz/'
-uci commit domoticz
-
-log "Configuring Mosquitto"
-MOSQ=/etc/mosquitto/mosquitto.conf
-[ -f "$MOSQ" ] || touch "$MOSQ"
-grep -Eq '^[[:space:]]*user[[:space:]]+root[[:space:]]*$' "$MOSQ" || printf '\nuser root\n' >> "$MOSQ"
-# Ne legyen duplikalt vagy ertek nelkuli allow_anonymous sor.
-sed -i '/^[[:space:]]*allow_anonymous[[:space:]]*$/d' "$MOSQ"
-grep -Eq '^[[:space:]]*allow_anonymous[[:space:]]+true[[:space:]]*$' "$MOSQ" || printf 'allow_anonymous true\n' >> "$MOSQ"
-uci set mosquitto.owrt.use_uci='1'
-uci set mosquitto.mosquitto.log_dest='syslog'
-uci set mosquitto.mosquitto.allow_anonymous='true'
-uci set mosquitto.mosquitto.port='1883'
-uci commit mosquitto
-
-log "Installing Domoticz data and database"
-mkdir -p /lib/domoticz
-
-download /lib/domoticz/MemoryLogging.sh "$FIRMWARE/MemoryLogging.sh"
-chmod 755 /lib/domoticz/MemoryLogging.sh
-
-# Root crontab: megorzi a mar meglevo sorokat, az ujakat csak egyszer adja hozza.
-download "$TMPDIR_INSTALL/root.cron" "$FIRMWARE/crontabs/root"
-mkdir -p /etc/crontabs
-touch /etc/crontabs/root
-while IFS= read -r cron_line || [ -n "$cron_line" ]; do
-    case "$cron_line" in ''|'#'*) continue ;; esac
-    grep -Fqx -- "$cron_line" /etc/crontabs/root || printf '%s\n' "$cron_line" >> /etc/crontabs/root
-done < "$TMPDIR_INSTALL/root.cron"
-/etc/init.d/cron restart
-
-# A teljes alapadatbazist telepiti. Meglevo DB-rol mentest keszit.
-download "$TMPDIR_INSTALL/domoticz.db" "$FIRMWARE/Database_${DB_LANG}/domoticz.db"
-[ "$(head -c 16 "$TMPDIR_INSTALL/domoticz.db")" = "SQLite format 3" ] || {
-	log "ERROR: invalid SQLite database"; exit 1;
-}
-if [ -f /lib/domoticz/domoticz.db ]; then
-	cp -p /lib/domoticz/domoticz.db /lib/domoticz/domoticz.db.before-install.bak
-fi
-cp -f "$TMPDIR_INSTALL/domoticz.db" /lib/domoticz/domoticz.db
-rm -f /lib/domoticz/domoticz.db-wal /lib/domoticz/domoticz.db-shm
-
-log "Enabling and starting services"
-/etc/init.d/mosquitto enable
-/etc/init.d/domoticz enable
-/etc/init.d/mosquitto restart
-/etc/init.d/domoticz start
-
-# Nem nyitjuk ki a Domoticz HTTP-portjat a WAN fele.
-# A LAN iranyabol az alapertelmezett router firewall mukodes engedi az elerest.
-# Korabbi, e telepito altal letrehozott WAN szabaly eltavolitasa.
-if uci -q get firewall.domoticz >/dev/null 2>&1; then
-    uci -q delete firewall.domoticz
-    uci commit firewall
-    /etc/init.d/firewall restart
-fi
-
-log "Refreshing LuCI"
-rm -rf /tmp/luci-*
-/etc/init.d/uhttpd restart
-log "Installation finished"
