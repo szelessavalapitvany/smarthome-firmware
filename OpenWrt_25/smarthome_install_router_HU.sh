@@ -9,6 +9,8 @@
 #
 # v26: OpenWrt native cryptography/cffi (apk) accepted despite stable9
 #      cryptography<=40.0.2 cap (Raspberry Pi-only pin; zigpy has no cap).
+#      The cap is also removed from the plugin's constraints.txt, because
+#      the plugin re-checks it at every start and refuses to run.
 # v25: obey ALL stable9 constraints including charset-normalizer/jsonschema.
 # v24: Zigbee Python modules and procd env; strict verification.
 # v23: sysupgrade inditasa exec-kel, nincs hibas utolagos hiba.
@@ -1385,12 +1387,29 @@ zigbee_install() {
         pkg_try "$p"
     done
 
+    # Restore our local constraints.txt edit so 'git pull --ff-only' works.
+    if [ -d "$DOMPLUG/Domoticz-Zigbee/.git" ]; then
+        git -C "$DOMPLUG/Domoticz-Zigbee" checkout -- constraints.txt 2>/dev/null || true
+    fi
+
     git_clone \
         https://github.com/zigbeefordomoticz/Domoticz-Zigbee.git \
         "$DOMPLUG/Domoticz-Zigbee" stable9
 
     [ -s "$DOMPLUG/Domoticz-Zigbee/requirements.txt" ] || return 1
     [ -s "$DOMPLUG/Domoticz-Zigbee/constraints.txt" ] || return 1
+
+    # stable9 caps cryptography (<=40.0.2) for Raspberry Pi wheel reasons
+    # only; zigpy has no upper bound. The plugin re-checks constraints.txt at
+    # every start (pluginHelpers.check_requirements) and refuses to run, so
+    # the cap on the OpenWrt-native apk modules must be lifted in the file.
+    sed -i -E \
+        's/^[[:space:]]*(cryptography|cffi)[[:space:]]*[<>=!~].*$/\1/' \
+        "$DOMPLUG/Domoticz-Zigbee/constraints.txt" || return 1
+    if grep -Eq '^[[:space:]]*(cryptography|cffi)[[:space:]]*[<>=!~]' \
+        "$DOMPLUG/Domoticz-Zigbee/constraints.txt"; then
+        return 1
+    fi
 
     if [ ! -x "$VENV/bin/python" ]; then
         python3 -m venv --system-site-packages "$VENV" || return 1
