@@ -49,7 +49,9 @@ The same Szélessáv SmartHome platform is available through two installation me
 | Custom OpenWrt and Domoticz themes | Yes | Yes |
 | Zigbee software environment | Yes, on supported hardware | Yes |
 | Zigbee integration logging | Available | Disabled to save storage |
-| Zigbee USB coordinator | External adapter required | Connect directly to the available USB port |
+| Zigbee USB coordinator | Shares the USB port with the storage drive (a USB hub may be needed) | Connects directly to the free USB port |
+| Email sending (curl with SMTP) | Not yet – expected in a future OpenWrt release | Yes |
+| Updating Szélessáv software | Installed from GitHub with git | Manual updates only |
 
 The universal installer is the primary installation method.
 
@@ -67,9 +69,10 @@ There is no longer a need to select between separate networking, smart home or Z
 
 - A router supported by OpenWrt.
 - OpenWrt 25 or a later compatible release.
-- Sufficient CPU performance and RAM.
+- At least 8 MB of internal flash.
+- At least 128 MB of RAM (256 MB or more is recommended with Domoticz, Zigbee and several automations) and sufficient CPU performance.
 - A USB port supporting external storage.
-- An external USB HDD or SSD.
+- An external USB HDD or SSD of at least 4 GB: 4 GB becomes the system partition, the rest is mounted under `/mnt`.
 - Working Internet access.
 - Root access to the router: either through the LuCI web terminal (no extra software needed) or via SSH.
 - Availability of the required software packages for the router architecture.
@@ -77,6 +80,8 @@ There is no longer a need to select between separate networking, smart home or Z
 The installer is not restricted to a predefined list of router models.
 
 Any suitable OpenWrt router may be used, provided that its hardware resources and software compatibility are sufficient.
+
+Tested routers include: OpenWrt ONE, Dynalink DL-WRX36, ASUS RT-AC65P, Linksys WRT1200AC / WRT1900ACS / WRT3200ACM, D-Link DIR-860L B1 and Xiaomi Mi Router 3G.
 
 External storage increases the available filesystem capacity, but does not increase physical RAM or CPU performance.
 
@@ -229,6 +234,14 @@ The automated installation process includes:
 
 The installer uses the official OpenWrt package repositories and the Szélessáv GitHub repositories.
 
+### If the installation gets stuck
+
+The OpenWrt base system usually keeps working – problems typically occur while installing individual components (packages, plugins, Python libraries). The causes vary by device and environment and are very hard to diagnose remotely, so we cannot provide individual support.
+
+- Check the installer log via SSH: `tail -f /etc/smarthome-installer/install.log`
+- Ask an AI assistant for help: give it the exact router model, the OpenWrt version, the component where the installation stopped and the error message from the log.
+- Open an [issue](https://github.com/szelessavalapitvany/smarthome-firmware/issues) with the router model and a description of the problem. We review all reports and use them to improve the installer, but we cannot promise a quick or individual fix.
+
 ---
 
 ## Installed software and technical components
@@ -322,7 +335,13 @@ The integrated Zigbee environment uses the Domoticz Zigbee integration and its s
 | kmod-usb-serial-cp210x | CP210x USB serial adapters |
 | Supporting Python dependencies | Zigbee framework runtime requirements |
 
-A compatible physical Zigbee coordinator is required.
+A compatible physical Zigbee coordinator is required. We have tested the system with Sonoff adapters. Supported coordinator families (see the [Zigbee for Domoticz coordinator list](https://zigbeefordomoticz.github.io/wiki/en-eng/Coordinators.html)):
+
+- Texas Instruments CC2652 / CC1352 – e.g. Sonoff ZBDongle-P (Koenkk Z-Stack coordinator firmware only).
+- Silicon Labs EFR32MG21 / MG24 – e.g. Sonoff ZBDongle-E.
+- deCONZ – e.g. ConBee II.
+
+ZiGate, ConBee III and the outdated CC2531 / CC2530 adapters are not recommended.
 
 The coordinator must be configured in Domoticz before Zigbee devices can be paired.
 
@@ -585,7 +604,7 @@ Our contribution is their integration, preconfiguration, custom management inter
 
 ### Project information
 
-- [Szélessáv Műhely – English documentation](https://www.szelessavmuhely.hu/en/)
+- [Szélessáv Műhely – English documentation](https://www.szelessavmuhely.hu/en/startpage)
 - [Installer and starter databases](OpenWrt_25/)
 - [All Szélessáv GitHub projects](https://github.com/szelessavalapitvany)
 - [OpenWrt](https://openwrt.org/)
@@ -617,7 +636,7 @@ A telepítés után a felhasználó a szoftverkörnyezet kézi összeállítása
 
 Ugyanaz a Szélessáv SmartHome szoftverkörnyezet két különböző telepítési módszerrel érhető el.
 
-| Jellemző | Egységes telepítő | OpenWrt ONE firmware |
+| Jellemző | Univerzális telepítő | OpenWrt ONE firmware |
 |---|---|---|
 | Célhardver | Kompatibilis OpenWrt routerek | Kizárólag OpenWrt ONE |
 | Telepítési mód | Automatikus shell script | Előre elkészített firmware |
@@ -634,9 +653,11 @@ Ugyanaz a Szélessáv SmartHome szoftverkörnyezet két különböző telepíté
 | Saját OpenWrt és Domoticz témák | Igen | Igen |
 | Zigbee szoftverkörnyezet | Igen, támogatott hardveren | Igen |
 | Zigbee integráció naplózása | Elérhető | Tárhelytakarékosság miatt kikapcsolva |
-| Zigbee USB-koordinátor | Külső adapter szükséges | Közvetlenül a szabad USB-portba csatlakoztatható |
+| Zigbee USB-koordinátor | A háttértárral osztozik az USB-porton (USB-hub szükséges lehet) | Közvetlenül a szabad USB-portba csatlakoztatható |
+| E-mail-küldés (curl SMTP) | Még nem – várhatóan egy későbbi OpenWrt-kiadásban | Igen |
+| Szélessáv programok frissítése | GitHubról, git-tel települnek | Csak kézzel |
 
-Az elsődleges telepítési módszer az egységes automatikus telepítőprogram.
+Az elsődleges telepítési módszer az univerzális automatikus telepítőprogram.
 
 Előre elkészített Szélessáv SmartHome firmware-t kizárólag az OpenWrt ONE routerhez biztosítunk.
 
@@ -652,9 +673,10 @@ Nem szükséges külön hálózati, okosotthon- vagy Zigbee firmware-változatok
 
 - OpenWrt által támogatott router.
 - OpenWrt 25 vagy újabb, kompatibilis verzió.
-- Megfelelő processzorteljesítmény és memória.
+- Legalább 8 MB belső flash-tároló.
+- Legalább 128 MB RAM (Domoticz, Zigbee és több automatizálás mellett 256 MB vagy több ajánlott) és megfelelő processzorteljesítmény.
 - Külső háttértárat támogató USB-port.
-- Külső USB HDD vagy SSD.
+- Legalább 4 GB-os külső USB HDD vagy SSD: ebből 4 GB lesz a rendszerterület, a maradék a `/mnt` alá kerül.
 - Működő internetkapcsolat.
 - Root jogosultságú hozzáférés a routerhez: a LuCI webes terminálján keresztül (nem kell hozzá külön program) vagy SSH-val.
 - Az adott hardverarchitektúrához elérhető szükséges szoftvercsomagok.
@@ -662,6 +684,8 @@ Nem szükséges külön hálózati, okosotthon- vagy Zigbee firmware-változatok
 A telepítőprogram használata nem korlátozódik előre meghatározott routertípusokra.
 
 Bármely megfelelő OpenWrt router használható, amennyiben a szükséges hardveres erőforrások és szoftveres támogatás rendelkezésre állnak.
+
+Tesztelt routerek többek között: OpenWrt ONE, Dynalink DL-WRX36, ASUS RT-AC65P, Linksys WRT1200AC / WRT1900ACS / WRT3200ACM, D-Link DIR-860L B1 és Xiaomi Mi Router 3G.
 
 A külső háttértár a rendelkezésre álló fájlrendszer kapacitását növeli, nem a router fizikai memóriáját vagy processzorteljesítményét.
 
@@ -812,6 +836,14 @@ A választ gépeljük be a terminálba, majd nyomjunk Entert. A további telepí
 
 A telepítő az OpenWrt hivatalos csomagtárolóit és a Szélessáv GitHub fejlesztési adattárait használja.
 
+### Ha elakad a telepítés
+
+Az OpenWrt alaprendszer általában működőképes marad – elakadni jellemzően az egyes összetevők (csomagok, pluginok, Python-könyvtárak) telepítése szokott. Az ilyen hibák oka eszközönként és környezetenként eltérő, és távolról nagyon nehezen vizsgálható, ezért egyedi segítséget nem tudunk vállalni.
+
+- Nézzük meg a telepítő naplóját SSH-n: `tail -f /etc/smarthome-installer/install.log`
+- Kérjünk segítséget egy AI-asszisztenstől: adjuk meg a router pontos típusát, az OpenWrt-verziót, az összetevőt, amelynél a telepítés elakadt, és a naplóban látható hibaüzenetet.
+- Nyissunk [hibajegyet](https://github.com/szelessavalapitvany/smarthome-firmware/issues) a router típusával és a hiba leírásával. A bejelentéseket megnézzük, és a telepítő javításához felhasználjuk, de gyors, egyedi megoldást nem tudunk ígérni.
+
 ---
 
 ## Telepített szoftverek és műszaki összetevők
@@ -905,7 +937,13 @@ Az integrált Zigbee szoftverkörnyezet a Domoticz Zigbee-integrációjára és 
 | kmod-usb-serial-cp210x | CP210x USB-soros adapterek támogatása |
 | Kiegészítő Python-függőségek | A Zigbee keretrendszer működéséhez szükséges könyvtárak |
 
-A működéshez kompatibilis fizikai Zigbee-koordinátor szükséges.
+A működéshez kompatibilis fizikai Zigbee-koordinátor szükséges. A rendszert Sonoff adapterekkel teszteltük. Támogatott koordinátorcsaládok (lásd a [Zigbee for Domoticz koordinátorlistáját](https://zigbeefordomoticz.github.io/wiki/en-eng/Coordinators.html)):
+
+- Texas Instruments CC2652 / CC1352 – pl. Sonoff ZBDongle-P (kizárólag Koenkk Z-Stack koordinátor-firmware-rel).
+- Silicon Labs EFR32MG21 / MG24 – pl. Sonoff ZBDongle-E.
+- deCONZ – pl. ConBee II.
+
+A ZiGate, a ConBee III és az elavult CC2531 / CC2530 adapterek nem ajánlottak.
 
 A Zigbee-eszközök párosítása előtt a koordinátort konfigurálni kell a Domoticz rendszerben.
 
@@ -1168,7 +1206,7 @@ A saját hozzáadott értékünk az integrációjuk, előkonfigurálásuk, a saj
 
 ### Projektinformációk
 
-- [Szélessáv Műhely – magyar dokumentáció](https://www.szelessavmuhely.hu/hu/)
+- [Szélessáv Műhely – magyar dokumentáció](https://www.szelessavmuhely.hu/hu/kezdolap)
 - [Telepítőprogram és alapadatbázisok](OpenWrt_25/)
 - [Valamennyi Szélessáv GitHub-projekt](https://github.com/szelessavalapitvany)
 - [OpenWrt](https://openwrt.org/)
@@ -1193,6 +1231,10 @@ It has been specifically optimized for the internal storage capacity of OpenWrt 
 To save internal storage space, Zigbee integration logging is disabled. Normal Zigbee device integration and automation remain available.
 
 The available USB port can be used directly for a compatible Zigbee coordinator.
+
+The firmware's curl is built with SMTP support, so the system can send email notifications. The universal installer does not support this yet; it is expected in a future OpenWrt release.
+
+The Szélessáv software in this firmware is not installed with git, so it can only be updated manually.
 
 ### Included
 
@@ -1230,6 +1272,10 @@ A belső tárhely megtakarítása érdekében a Zigbee integráció naplózásá
 
 A szabad USB-porthoz közvetlenül csatlakoztatható egy kompatibilis Zigbee-koordinátor.
 
+A firmware-ben a curl SMTP-támogatással készült, így a rendszer e-mail-értesítéseket is tud küldeni. Az univerzális telepítő ezt még nem támogatja; várhatóan egy későbbi OpenWrt-kiadásban lesz elérhető.
+
+A firmware-ben lévő Szélessáv programok nem git-tel települnek, ezért csak kézzel frissíthetők.
+
 ### A firmware tartalma
 
 - OpenWrt operációs rendszer.
@@ -1264,6 +1310,12 @@ Az előre elkészített firmware telepítése után nincs szükség a külön Sm
 **[GitHub Release](https://github.com/szelessavalapitvany/smarthome-firmware/releases/tag/openwrt-25)**
 
 **[SHA256SUMS](https://github.com/szelessavalapitvany/smarthome-firmware/releases/download/openwrt-25/SHA256SUMS)**
+
+Verify the download / A letöltés ellenőrzése (Linux, macOS: `shasum -a 256 <file>`):
+
+```sh
+sha256sum -c SHA256SUMS --ignore-missing
+```
 
 > [!IMPORTANT]
 > These firmware images are designed exclusively for OpenWrt ONE.
