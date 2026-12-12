@@ -238,11 +238,7 @@ The installer uses the official OpenWrt package repositories and the Szélessáv
 
 ### Viewing the installation log
 
-The installer writes its progress to a log file on the router:
-
-```text
-/etc/smarthome-installer/install.log
-```
+The installer writes its progress to the log file `/etc/smarthome-installer/install.log` on the router. This is a text file, not a command: do not type its path on its own, use one of the commands below to read it.
 
 The first part of the installation (up to the first automatic reboot) is shown only in the terminal where you started the installer. After each automatic reboot the installer continues in the background, and from then on all of its output goes into this log file. The file is kept after the installation finishes, so you can look at it later too.
 
@@ -904,11 +900,7 @@ A telepítő az OpenWrt hivatalos csomagtárolóit és a Szélessáv GitHub fejl
 
 ### A telepítési napló megtekintése
 
-A telepítő a routeren egy naplófájlba írja, hol tart és mi történik:
-
-```text
-/etc/smarthome-installer/install.log
-```
+A telepítő a routeren a `/etc/smarthome-installer/install.log` naplófájlba írja, hol tart és mi történik. Ez szövegfájl, nem parancs: ne az elérési útját írjuk be önmagában, hanem az alábbi parancsok egyikével olvassuk el.
 
 A telepítés első része (az első automatikus újraindulásig) csak abban a terminálban látszik, amelyben a telepítőt elindítottuk. Minden automatikus újraindulás után a telepítő a háttérben folytatja a munkát, és ettől kezdve minden kimenete ebbe a naplófájlba kerül. A fájl a telepítés befejezése után is megmarad, így később is visszanézhető.
 
