@@ -211,7 +211,7 @@ Type the answer in the terminal and press Enter. The installer handles the remai
 >
 > If the installer upgrades the OpenWrt firmware, the upgrade removes the packages you installed earlier, including the web terminal. In this case the installation continues automatically in the background and the terminal is no longer available. Simply wait until the installation is complete (up to 30–40 minutes or longer) and then open the Domoticz interface (see *First steps after installation*).
 >
-> If you want to follow the progress, connect with SSH and run `tail -f /etc/smarthome-installer/install.log`.
+> If you want to follow the progress, connect with SSH and run `tail -f /etc/smarthome-installer/install.log` (see [Viewing the installation log](#install-log)).
 
 ### What the installer does
 
@@ -234,11 +234,75 @@ The automated installation process includes:
 
 The installer uses the official OpenWrt package repositories and the Szélessáv GitHub repositories.
 
+<a id="install-log"></a>
+
+### Viewing the installation log
+
+The installer writes its progress to a log file on the router:
+
+```text
+/etc/smarthome-installer/install.log
+```
+
+The first part of the installation (up to the first automatic reboot) is shown only in the terminal where you started the installer. After each automatic reboot the installer continues in the background, and from then on all of its output goes into this log file. The file is kept after the installation finishes, so you can look at it later too.
+
+**Open a terminal on the router.** Use the LuCI web terminal or SSH, as described in *Step 1*. If the installer upgraded the OpenWrt firmware, the web terminal has been removed, so use SSH:
+
+```sh
+ssh root@192.168.1.1
+```
+
+**Check the installer status and the last 30 log lines** with a single command:
+
+```sh
+sh /etc/smarthome-installer/install.sh --status
+```
+
+The status is `kesz` when the installation has finished successfully, and `kesz-zigbee-hibaval` when it has finished but the Zigbee components could not be installed. Any other value means the installation is still in progress or has stopped.
+
+**Follow the installation live** (new lines appear as the installer writes them):
+
+```sh
+tail -f /etc/smarthome-installer/install.log
+```
+
+Press **Ctrl+C** to stop watching. This only closes the log view; the installer keeps running in the background. When the router reboots, the connection is lost: wait a few minutes, connect again and run the command again.
+
+**Show the last 100 lines:**
+
+```sh
+tail -n 100 /etc/smarthome-installer/install.log
+```
+
+**Read the whole log page by page:**
+
+```sh
+less /etc/smarthome-installer/install.log
+```
+
+Use the arrow keys or **Space** to scroll, and press **q** to quit. If `less` is not available, use `cat /etc/smarthome-installer/install.log`.
+
+**Find errors and warnings** (with line numbers):
+
+```sh
+grep -n -i -E 'error|warning|failed' /etc/smarthome-installer/install.log
+```
+
+Messages from the installer start with `[Installer]`, warnings with `[WARNING]`, and fatal errors with `[ERROR]`. When the installation stops, the relevant error message is usually in the last lines of the log.
+
+**Save the log to your computer** (run this on your computer, not on the router), for example to attach it to an issue:
+
+```sh
+scp -O root@192.168.1.1:/etc/smarthome-installer/install.log .
+```
+
+If `scp` complains about `sftp-server`, the `-O` option above is what fixes it. With the web terminal, you can also select the text with the mouse and copy it with **Ctrl+Shift+C**.
+
 ### If the installation gets stuck
 
 The OpenWrt base system usually keeps working – problems typically occur while installing individual components (packages, plugins, Python libraries). The causes vary by device and environment and are very hard to diagnose remotely, so we cannot provide individual support.
 
-- Check the installer log via SSH: `tail -f /etc/smarthome-installer/install.log`
+- Check the installer log (see [Viewing the installation log](#install-log)), for example: `sh /etc/smarthome-installer/install.sh --status`
 - Ask an AI assistant for help: give it the exact router model, the OpenWrt version, the component where the installation stopped and the error message from the log.
 - Open an [issue](https://github.com/szelessavalapitvany/smarthome-firmware/issues) with the router model and a description of the problem. We review all reports and use them to improve the installer, but we cannot promise a quick or individual fix.
 
@@ -815,7 +879,7 @@ A választ gépeljük be a terminálba, majd nyomjunk Entert. A további telepí
 >
 > Ha a telepítő frissíti az OpenWrt firmware-t, a frissítés eltávolítja a korábban telepített csomagokat, így a webes terminált is. Ilyenkor a telepítés a háttérben automatikusan folytatódik, a terminál pedig már nem érhető el. Egyszerűen várjuk meg a telepítés végét (akár 30–40 percig vagy tovább is tarthat), majd nyissuk meg a Domoticz felületét (lásd: *Első lépések a telepítés után*).
 >
-> Ha követni szeretnénk a folyamat állását, csatlakozzunk SSH-val, és futtassuk: `tail -f /etc/smarthome-installer/install.log`.
+> Ha követni szeretnénk a folyamat állását, csatlakozzunk SSH-val, és futtassuk: `tail -f /etc/smarthome-installer/install.log` (lásd: [A telepítési napló megtekintése](#telepitesi-naplo)).
 
 ### Mit végez el automatikusan a telepítőprogram?
 
@@ -836,11 +900,75 @@ A választ gépeljük be a terminálba, majd nyomjunk Entert. A további telepí
 
 A telepítő az OpenWrt hivatalos csomagtárolóit és a Szélessáv GitHub fejlesztési adattárait használja.
 
+<a id="telepitesi-naplo"></a>
+
+### A telepítési napló megtekintése
+
+A telepítő a routeren egy naplófájlba írja, hol tart és mi történik:
+
+```text
+/etc/smarthome-installer/install.log
+```
+
+A telepítés első része (az első automatikus újraindulásig) csak abban a terminálban látszik, amelyben a telepítőt elindítottuk. Minden automatikus újraindulás után a telepítő a háttérben folytatja a munkát, és ettől kezdve minden kimenete ebbe a naplófájlba kerül. A fájl a telepítés befejezése után is megmarad, így később is visszanézhető.
+
+**Nyissunk terminált a routeren.** Használjuk a LuCI webes terminált vagy az SSH-t az *1. lépés* szerint. Ha a telepítő frissítette az OpenWrt firmware-t, a webes terminál már nincs meg, ezért SSH-val csatlakozzunk:
+
+```sh
+ssh root@192.168.1.1
+```
+
+**A telepítő állapota és a napló utolsó 30 sora** egyetlen paranccsal:
+
+```sh
+sh /etc/smarthome-installer/install.sh --status
+```
+
+Az állapot `kesz`, ha a telepítés sikeresen befejeződött, és `kesz-zigbee-hibaval`, ha befejeződött, de a Zigbee-összetevőket nem sikerült telepíteni. Minden más érték azt jelenti, hogy a telepítés még folyamatban van, vagy megállt.
+
+**A telepítés követése élőben** (az új sorok azonnal megjelennek, ahogy a telepítő írja őket):
+
+```sh
+tail -f /etc/smarthome-installer/install.log
+```
+
+A figyelést a **Ctrl+C** billentyűkombinációval állíthatjuk le. Ez csak a napló megjelenítését zárja be, a telepítő a háttérben tovább fut. Ha a router újraindul, a kapcsolat megszakad: várjunk néhány percet, csatlakozzunk újra, és adjuk ki ismét a parancsot.
+
+**Az utolsó 100 sor megjelenítése:**
+
+```sh
+tail -n 100 /etc/smarthome-installer/install.log
+```
+
+**A teljes napló végigolvasása oldalanként:**
+
+```sh
+less /etc/smarthome-installer/install.log
+```
+
+Görgetni a nyílbillentyűkkel vagy a **Szóköz** billentyűvel lehet, kilépni a **q** billentyűvel. Ha a `less` nem érhető el, használjuk a `cat /etc/smarthome-installer/install.log` parancsot.
+
+**Hibák és figyelmeztetések keresése** (sorszámmal együtt):
+
+```sh
+grep -n -i -E 'hiba|figyelem|error|failed' /etc/smarthome-installer/install.log
+```
+
+A telepítő üzenetei `[Telepítő]`, a figyelmeztetések `[FIGYELEM]`, a végzetes hibák `[HIBA]` előtaggal kezdődnek. Ha a telepítés megáll, a hozzá tartozó hibaüzenet általában a napló utolsó soraiban található.
+
+**A napló mentése a saját számítógépre** (ezt a parancsot a saját gépünkön futtassuk, ne a routeren), például hogy egy hibajegyhez csatoljuk:
+
+```sh
+scp -O root@192.168.1.1:/etc/smarthome-installer/install.log .
+```
+
+Ha az `scp` az `sftp-server` hiányára panaszkodik, éppen ezt javítja a fenti `-O` kapcsoló. Webes terminál esetén a szöveget egérrel is kijelölhetjük, és a **Ctrl+Shift+C** billentyűkombinációval másolhatjuk.
+
 ### Ha elakad a telepítés
 
 Az OpenWrt alaprendszer általában működőképes marad – elakadni jellemzően az egyes összetevők (csomagok, pluginok, Python-könyvtárak) telepítése szokott. Az ilyen hibák oka eszközönként és környezetenként eltérő, és távolról nagyon nehezen vizsgálható, ezért egyedi segítséget nem tudunk vállalni.
 
-- Nézzük meg a telepítő naplóját SSH-n: `tail -f /etc/smarthome-installer/install.log`
+- Nézzük meg a telepítő naplóját (lásd: [A telepítési napló megtekintése](#telepitesi-naplo)), például: `sh /etc/smarthome-installer/install.sh --status`
 - Kérjünk segítséget egy AI-asszisztenstől: adjuk meg a router pontos típusát, az OpenWrt-verziót, az összetevőt, amelynél a telepítés elakadt, és a naplóban látható hibaüzenetet.
 - Nyissunk [hibajegyet](https://github.com/szelessavalapitvany/smarthome-firmware/issues) a router típusával és a hiba leírásával. A bejelentéseket megnézzük, és a telepítő javításához felhasználjuk, de gyors, egyedi megoldást nem tudunk ígérni.
 
