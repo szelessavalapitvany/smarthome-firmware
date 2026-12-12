@@ -1423,9 +1423,14 @@ def lines(path):
         value = raw.strip()
         if not value or value.startswith('#'):
             continue
+        # The constraints file is handled separately.
+        if value in ('-c constraints.txt', '-c=constraints.txt'):
+            continue
+
         # Any additional pip directive needs explicit handling, not silence.
         if value.startswith('-'):
             raise RuntimeError('Unsupported Zigbee requirement directive: ' + value)
+
         yield value
 
 requirements = list(lines(req))
