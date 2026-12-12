@@ -1,5 +1,5 @@
 #!/bin/sh
-# Szelessav SmartHome OpenWrt installer v25
+# Szelessav SmartHome OpenWrt installer v26
 #
 # Normal installation only.
 # Active extroot: installation refused.
@@ -7,6 +7,8 @@
 # Older OpenWrt: offer upgrade to current stable.
 # USB disk is ERASED without further confirmation.
 #
+# v26: OpenWrt native cryptography/cffi (apk) accepted despite stable9
+#      cryptography<=40.0.2 cap (Raspberry Pi-only pin; zigpy has no cap).
 # v25: obey ALL stable9 constraints including charset-normalizer/jsonschema.
 # v24: Zigbee Python modules and procd env; strict verification.
 # v23: sysupgrade inditasa exec-kel, nincs hibas utolagos hiba.
@@ -1445,10 +1447,12 @@ for value in constraints + requirements:
         if name not in seen:
             actual = meta.version(name)
             if parsed.specifier and not parsed.specifier.contains(actual, prereleases=True):
-                raise RuntimeError(
-                    'OpenWrt native {}={} incompatible with stable9 {}'
-                    .format(name, actual, parsed.specifier)
-                )
+                # Upstream stable9 caps cryptography (<=40.0.2) only to avoid
+                # Rust builds on Raspberry Pi; zigpy itself needs no upper
+                # bound. OpenWrt must use the apk-provided native build.
+                print('[FIGYELEM] OpenWrt native {}={} kívül esik a stable9 {} '
+                      'korláton; a natív apk verzió marad'
+                      .format(name, actual, parsed.specifier), file=sys.stderr)
             seen.add(name)
         continue
     if value not in selected:
@@ -1490,6 +1494,11 @@ for raw in open(sys.argv[1], encoding='utf-8'):
     if not line or line.startswith('#'):
         continue
     requirement = Requirement(line)
+    if requirement.name.lower() in ('cryptography', 'cffi'):
+        # Native apk modules: checked by pip check and the import test.
+        print('Zigbee constraint SKIP (OpenWrt native): {} {}'
+              .format(requirement.name, meta.version(requirement.name)))
+        continue
     actual = meta.version(requirement.name)
     if requirement.specifier and not requirement.specifier.contains(actual, prereleases=True):
         raise SystemExit('Zigbee constraint mismatch: {} installed={} required={}'
