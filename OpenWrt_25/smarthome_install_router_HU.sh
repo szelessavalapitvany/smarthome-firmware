@@ -7,7 +7,8 @@
 # Older OpenWrt: offer upgrade to current stable.
 # USB disk is ERASED without further confirmation.
 #
-# v26: OpenWrt native cryptography/cffi (apk) accepted despite stable9
+# v26: shallow, low-memory git clones (fixes 'invalid index-pack output').
+#      OpenWrt native cryptography/cffi (apk) accepted despite stable9
 #      cryptography<=40.0.2 cap (Raspberry Pi-only pin; zigpy has no cap).
 #      The cap is also removed from the plugin's constraints.txt, because
 #      the plugin re-checks it at every start and refuses to run.
@@ -1208,17 +1209,25 @@ configure_services() {
 # Git
 # ==================================================
 
+# Low-memory git: routers have little RAM; a full-history clone (e.g.
+# Domoticz-Zigbee is ~144 MB) makes index-pack run out of memory
+# ("fatal: fetch-pack: invalid index-pack output"). Use shallow clones.
+GITLOW="-c pack.threads=1 -c pack.windowMemory=16m -c pack.deltaCacheSize=8m -c core.packedGitLimit=32m -c core.packedGitWindowSize=16m -c http.postBuffer=16m"
+
 git_clone() {
     url=$1
     dir=$2
     branch=${3:-}
 
     if [ -d "$dir/.git" ]; then
-        git -C "$dir" pull --ff-only ||
+        # shellcheck disable=SC2086
+        git $GITLOW -C "$dir" pull --ff-only --depth 1 ||
+            git $GITLOW -C "$dir" pull --ff-only ||
             fail "Git frissítési hiba: $dir"
 
-        git -C "$dir" \
-            submodule update --init --recursive ||
+        # shellcheck disable=SC2086
+        git $GITLOW -C "$dir" \
+            submodule update --init --recursive --depth 1 ||
             fail "Git submodule hiba: $dir"
 
     elif [ -e "$dir" ]; then
@@ -1227,16 +1236,28 @@ git_clone() {
     else
         mkdir -p "$(dirname "$dir")"
 
-        if [ -n "$branch" ]; then
-            git clone \
-                -b "$branch" \
-                --recurse-submodules \
-                "$url" "$dir" ||
+        try=0
+        while :; do
+            try=$((try+1))
+            rm -rf "$dir"
+
+            # shellcheck disable=SC2086
+            if [ -n "$branch" ]; then
+                git $GITLOW clone --depth 1 --single-branch \
+                    -b "$branch" \
+                    --recurse-submodules --shallow-submodules \
+                    "$url" "$dir" && break
+            else
+                git $GITLOW clone --depth 1 --single-branch \
+                    "$url" "$dir" && break
+            fi
+
+            rm -rf "$dir"
+            [ "$try" -lt 3 ] ||
                 fail "Git clone hiba: $url"
-        else
-            git clone "$url" "$dir" ||
-                fail "Git clone hiba: $url"
-        fi
+            warn "Git clone újrapróbálás ($try/3): $url"
+            sleep 5
+        done
     fi
 }
 
@@ -1539,8 +1560,9 @@ for module in modules:
 print('Zigbee core Python imports: OK')
 PYTEST
 
-    git -C "$DOMPLUG/Domoticz-Zigbee" \
-        submodule update --init --recursive || return 1
+    # shellcheck disable=SC2086
+    git $GITLOW -C "$DOMPLUG/Domoticz-Zigbee" \
+        submodule update --init --recursive --depth 1 || return 1
 
     configure_python_path || return 1
     chmod 755 "$DOMPLUG/Domoticz-Zigbee/plugin.py" || return 1
