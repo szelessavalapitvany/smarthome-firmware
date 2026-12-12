@@ -181,8 +181,8 @@ Tips for the web terminal:
 
 The installer may ask you simple questions during the process, for example:
 
-- whether the OpenWrt firmware may be upgraded to the current stable release (answer `i` for yes or `n` for no), and
-- which USB drive should be used, if more than one is connected (type the number of the drive).
+- if the router runs an OpenWrt version older than 25.12, whether it may be upgraded to the current stable release – answer `y` to upgrade. Any other answer stops the installation, because it cannot continue without the upgrade;
+- if more than one USB drive is connected, which one to use – type the number of the drive. **The selected drive will be completely erased.** With only one drive connected, it is selected automatically.
 
 Type the answer in the terminal and press Enter. The installer handles the remaining installation steps automatically.
 
@@ -785,8 +785,8 @@ Tippek a webes terminálhoz:
 
 A telepítő a folyamat során egyszerű kérdéseket tehet fel, például:
 
-- frissítheti-e az OpenWrt firmware-t a jelenlegi stabil kiadásra (válasz: `i` igen, `n` nem), illetve
-- melyik USB-meghajtót használja, ha több is csatlakozik (írjuk be a meghajtó sorszámát).
+- ha a routeren 25.12-nél régebbi OpenWrt fut, frissítheti-e a jelenlegi stabil kiadásra – a frissítéshez válaszoljunk `i`-vel. Bármely más válasz leállítja a telepítést, mert frissítés nélkül nem folytatható;
+- ha több USB-meghajtó csatlakozik, melyiket használja – írjuk be a meghajtó sorszámát. **A kiválasztott meghajtó teljes tartalma törlődik.** Ha csak egy meghajtó csatlakozik, a telepítő automatikusan azt választja.
 
 A választ gépeljük be a terminálba, majd nyomjunk Entert. A további telepítési lépéseket a program automatikusan elvégzi.
 
