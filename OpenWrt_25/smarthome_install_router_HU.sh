@@ -1,5 +1,5 @@
 #!/bin/sh
-# Szelessav SmartHome OpenWrt installer v26
+# Szelessav SmartHome OpenWrt installer v27
 #
 # Normal installation only.
 # Active extroot: installation refused.
@@ -7,6 +7,10 @@
 # Older OpenWrt: offer upgrade to current stable.
 # USB disk is ERASED without further confirmation.
 #
+# v27: optional Zigbee. At the start the installer assesses the hardware
+#      (RAM, CPU), prints whether Zigbee is recommended and asks.
+#      --zigbee / --no-zigbee for unattended use; the choice is kept
+#      across the reboots. --add-zigbee adds it to a finished install.
 # v26: shallow, low-memory git clones (fixes 'invalid index-pack output').
 #      OpenWrt native cryptography/cffi (apk) accepted despite stable9
 #      cryptography<=40.0.2 cap (Raspberry Pi-only pin; zigpy has no cap).
@@ -40,6 +44,17 @@ DATA=/tmp/smarthome-new-data
 
 PKG=
 LOCK=/tmp/smarthome-installer.active
+
+# Zigbee choice (yes/no), kept across reboots. Missing file = yes
+# (installations started with v26 or earlier).
+ZIGBEE_FILE=$STATE/zigbee
+ZIGBEE_ARG=
+
+# Zigbee recommendation thresholds (MemTotal in MB, as the kernel reports
+# it: a 256 MB router shows about 230-245 MB, a 512 MB one 480-500 MB).
+ZB_RAM_MIN=200
+ZB_RAM_GOOD=400
+ZB_CPU_MIN=2
 
 msg() {
     printf '\n[Telepítő] %s\n' "$*"
@@ -590,6 +605,11 @@ firmware_upgrade() {
     echo "$STABLE" \
         > /tmp/smarthome-upgrade/etc/smarthome-installer/target-version
 
+    if [ -f "$ZIGBEE_FILE" ]; then
+        cp "$ZIGBEE_FILE" \
+            /tmp/smarthome-upgrade/etc/smarthome-installer/zigbee
+    fi
+
     cat > /tmp/smarthome-upgrade/etc/uci-defaults/99-smarthome-v23 <<'EOS'
 #!/bin/sh
 
@@ -640,6 +660,7 @@ EOS
 version_gate() {
     check_os
     require_internal
+    zigbee_choose
 
     if ver_ge "$VER" 25.12.0; then
         [ "$PKG" = apk ] ||
@@ -1384,6 +1405,207 @@ install_memory() {
 }
 
 # ==================================================
+# Zigbee choice
+# ==================================================
+
+zigbee_wanted() {
+    [ "$(cat "$ZIGBEE_FILE" 2>/dev/null || echo yes)" != no ]
+}
+
+# Sets ZB_RAM, ZB_CPU, ZB_ARCH, ZB_USB, ZB_REC (yes/limited/no), ZB_WHY.
+zigbee_assess() {
+    ZB_RAM=$(awk '/^MemTotal:/ {printf "%d", $2/1024; exit}' \
+        /proc/meminfo 2>/dev/null || true)
+    ZB_RAM=${ZB_RAM:-0}
+
+    ZB_CPU=$(grep -c '^processor' /proc/cpuinfo 2>/dev/null || true)
+    case "$ZB_CPU" in
+        ''|*[!0-9]*|0) ZB_CPU=1 ;;
+    esac
+
+    ZB_ARCH=$(uname -m 2>/dev/null || echo unknown)
+
+    # Common USB serial chips of Zigbee coordinators: Silicon Labs CP210x,
+    # WCH CH34x, FTDI, Texas Instruments, dresden elektronik (ConBee).
+    ZB_USB=no
+    for v in /sys/bus/usb/devices/*/idVendor; do
+        [ -r "$v" ] || continue
+        case "$(cat "$v" 2>/dev/null)" in
+            10c4|1a86|0403|0451|1cf1)
+                ZB_USB=yes
+                ;;
+        esac
+    done
+
+    ZB_REC=yes
+    ZB_WHY=
+
+    if [ "$ZB_RAM" -lt "$ZB_RAM_MIN" ]; then
+        ZB_REC=no
+        ZB_WHY='256 MB-nál kevesebb RAM'
+    elif [ "$ZB_CPU" -lt "$ZB_CPU_MIN" ]; then
+        ZB_REC=no
+        ZB_WHY='egymagos processzor'
+    elif [ "$ZB_RAM" -lt "$ZB_RAM_GOOD" ]; then
+        ZB_REC=limited
+        ZB_WHY='512 MB-nál kevesebb RAM'
+    else
+        case "$ZB_ARCH" in
+            mips*)
+                ZB_REC=limited
+                ZB_WHY='MIPS processzor: a Python-alapú Zigbee lassan fut rajta'
+                ;;
+        esac
+    fi
+}
+
+zigbee_report() {
+    msg "Zigbee: a hardver felmérése"
+
+    printf '  Memória (RAM):     %s MB\n' "$ZB_RAM"
+    printf '  Processzormagok:   %s (%s)\n' "$ZB_CPU" "$ZB_ARCH"
+
+    if [ "$ZB_USB" = yes ]; then
+        printf '%s\n' '  USB-soros adapter (lehetséges Zigbee-koordinátor): észlelve'
+    else
+        printf '%s\n' '  USB-soros adapter (lehetséges Zigbee-koordinátor): nem észlelhető (később is csatlakoztatható)'
+    fi
+
+    case "$ZB_REC" in
+        yes)
+            msg "JAVASOLT: ezen az eszközön a Zigbee kényelmesen futtatható."
+            ;;
+        limited)
+            msg "TELEPÍTHETŐ, DE NEM JAVASOLT: a Zigbee telepíthető, de a teljes rendszer lelassulhat. Csak akkor válasszuk, ha valóban szükség van rá, és kevés Zigbee-eszközt használunk."
+            ;;
+        *)
+            msg "NEM JAVASOLT: ezen az eszközön a Zigbee túlságosan lelassítaná a teljes rendszert."
+            ;;
+    esac
+
+    if [ -n "$ZB_WHY" ]; then
+        printf 'Ok: %s\n' "$ZB_WHY"
+    fi
+}
+
+zigbee_choose() {
+    zigbee_assess
+    zigbee_report
+
+    if [ "$ZB_REC" = yes ]; then
+        default=yes
+        hint='i'
+    else
+        default=no
+        hint='n'
+    fi
+
+    if [ -n "$ZIGBEE_ARG" ]; then
+        choice=$ZIGBEE_ARG
+
+        if [ "$choice" = yes ]; then
+            msg "$(printf 'Zigbee választás parancssorból: %s' 'telepítés')"
+        else
+            msg "$(printf 'Zigbee választás parancssorból: %s' 'kihagyás')"
+        fi
+    else
+        while :; do
+            printf '\n'
+            printf 'Telepítsük a Zigbee támogatást? (i/n) [alapértelmezés: %s]: ' "$hint"
+
+            if ! IFS= read -r answer; then
+                printf '\n'
+                msg "Nincs válasz; a javaslat szerint folytatjuk."
+                choice=$default
+                break
+            fi
+
+            case "$answer" in
+                '')
+                    choice=$default
+                    break
+                    ;;
+                i|I|igen|IGEN|Igen|y|Y|yes|YES)
+                    choice=yes
+                    break
+                    ;;
+                n|N|nem|NEM|Nem|no|NO)
+                    choice=no
+                    break
+                    ;;
+                *)
+                    printf '%s\n' 'Kérjük, i vagy n választ adjunk.'
+                    ;;
+            esac
+        done
+    fi
+
+    if [ "$choice" = yes ] && [ "$ZB_REC" = no ]; then
+        warn "A Zigbee ezen az eszközön NEM javasolt, de a kérésnek megfelelően telepítjük."
+    fi
+
+    mkdir -p "$STATE"
+    echo "$choice" > "$ZIGBEE_FILE"
+    sync
+
+    if [ "$choice" = yes ]; then
+        msg "Zigbee: telepítésre kerül"
+    else
+        msg "Zigbee: kimarad. Később pótolható ezzel: sh /etc/smarthome-installer/install.sh --add-zigbee"
+    fi
+}
+
+zigbee_status() {
+    if ! zigbee_wanted; then
+        echo 'nem kért (kihagyva)'
+    elif done_step zigbee; then
+        echo 'telepítve'
+    elif [ -f "$STATE/zigbee-error" ]; then
+        echo 'telepítési hiba'
+    else
+        echo 'kért, még nincs telepítve'
+    fi
+}
+
+# Add Zigbee to a finished installation (or retry after a Zigbee error).
+add_zigbee() {
+    case "$(status)" in
+        kesz|kesz-zigbee-hibaval)
+            ;;
+        *)
+            fail "$(printf 'A Zigbee csak befejezett telepítéshez adható hozzá. Jelenlegi állapot: %s' "$(status)")"
+            ;;
+    esac
+
+    check_os
+    check_extroot
+
+    if zigbee_wanted && done_step zigbee; then
+        msg "A Zigbee már telepítve van"
+        return 0
+    fi
+
+    zigbee_assess
+    zigbee_report
+
+    if [ "$ZB_REC" = no ]; then
+        warn "A Zigbee ezen az eszközön NEM javasolt, de a kérésnek megfelelően telepítjük."
+    fi
+
+    msg "A Zigbee hozzáadása. Ez hosszabb ideig tarthat; a befejezésig ne zárjuk be ezt az ablakot."
+
+    echo yes > "$ZIGBEE_FILE"
+    set_status kesz-zigbee-hibaval
+
+    pkg_update
+    zigbee_safe
+    check_domoticz
+
+    set_status kesz
+    msg "A Zigbee hozzáadása sikeres"
+}
+
+# ==================================================
 # Zigbee stable9
 # ==================================================
 
@@ -1570,6 +1792,12 @@ PYTEST
 }
 
 zigbee_safe() {
+    if ! zigbee_wanted; then
+        rm -f "$STATE/zigbee-error"
+        msg "Zigbee: kihagyva (a telepítéskor nem kértük)"
+        return 0
+    fi
+
     done_step zigbee && return 0
 
     if zigbee_install; then
@@ -1803,8 +2031,36 @@ resume() {
 # Main
 # ==================================================
 
-case "${1:-}" in
-    ''|--install)
+ACTION=
+
+for arg in "$@"; do
+    case "$arg" in
+        --install|--resume|--status|--add-zigbee)
+            [ -z "$ACTION" ] ||
+                fail "Használat: sh $0 [--install [--zigbee|--no-zigbee] | --resume | --status | --add-zigbee]"
+            ACTION=$arg
+            ;;
+        --zigbee)
+            ZIGBEE_ARG=yes
+            ;;
+        --no-zigbee)
+            ZIGBEE_ARG=no
+            ;;
+        *)
+            fail "Használat: sh $0 [--install [--zigbee|--no-zigbee] | --resume | --status | --add-zigbee]"
+            ;;
+    esac
+done
+
+ACTION=${ACTION:---install}
+
+# --zigbee / --no-zigbee only make sense for a new installation.
+if [ -n "$ZIGBEE_ARG" ] && [ "$ACTION" != --install ]; then
+    fail "Használat: sh $0 [--install [--zigbee|--no-zigbee] | --resume | --status | --add-zigbee]"
+fi
+
+case "$ACTION" in
+    --install)
         acquire_lock
         version_gate
         prepare_extroot
@@ -1817,13 +2073,15 @@ case "${1:-}" in
 
     --status)
         echo "Állapot: $(status)"
+        echo "Zigbee: $(zigbee_status)"
 
         if [ -f "$LOG" ]; then
             tail -n 30 "$LOG"
         fi
         ;;
 
-    *)
-        fail "Használat: sh $0 [--install|--resume|--status]"
+    --add-zigbee)
+        acquire_lock
+        add_zigbee
         ;;
 esac
