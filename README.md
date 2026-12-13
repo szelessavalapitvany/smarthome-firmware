@@ -47,7 +47,7 @@ The same Szélessáv SmartHome platform is available through two installation me
 | Custom automation plugins | Yes | Yes |
 | Hungarian / English starter database | Yes | Yes |
 | Custom OpenWrt and Domoticz themes | Yes | Yes |
-| Zigbee software environment | Yes, on supported hardware | Yes |
+| Zigbee software environment | Optional, chosen during installation (the installer recommends based on the hardware) | Yes |
 | Zigbee integration logging | Available | Disabled to save storage |
 | Zigbee USB coordinator | Shares the USB port with the storage drive (a USB hub may be needed) | Connects directly to the free USB port |
 | Email sending (curl with SMTP) | Not yet – expected in a future OpenWrt release | Yes |
@@ -70,7 +70,7 @@ There is no longer a need to select between separate networking, smart home or Z
 - A router supported by OpenWrt.
 - OpenWrt 25 or a later compatible release.
 - At least 8 MB of internal flash.
-- At least 128 MB of RAM (256 MB or more is recommended with Domoticz, Zigbee and several automations) and sufficient CPU performance.
+- At least 128 MB of RAM and sufficient CPU performance. For Zigbee, 512 MB of RAM and a multi-core CPU are recommended (see [Zigbee: yes or no?](#zigbee-choice)).
 - A USB port supporting external storage.
 - An external USB HDD or SSD of at least 4 GB: 4 GB becomes the system partition, the rest is mounted under `/mnt`.
 - Working Internet access.
@@ -181,10 +181,42 @@ Tips for the web terminal:
 
 The installer may ask you simple questions during the process, for example:
 
+- whether to install Zigbee support – the installer first shows the router's memory and CPU and whether Zigbee is recommended on this device (see [Zigbee: yes or no?](#zigbee-choice)). Answer `y` or `n`; pressing Enter accepts the recommendation;
 - if the router runs an OpenWrt version older than 25.12, whether it may be upgraded to the current stable release – answer `y` to upgrade. Any other answer stops the installation, because it cannot continue without the upgrade;
 - if more than one USB drive is connected, which one to use – type the number of the drive. **The selected drive will be completely erased.** With only one drive connected, it is selected automatically.
 
 Type the answer in the terminal and press Enter. The installer handles the remaining installation steps automatically.
+
+<a id="zigbee-choice"></a>
+
+#### Zigbee: yes or no?
+
+The Zigbee environment (the Domoticz Zigbee plugin and its Python libraries) needs a lot of memory and CPU. On weaker routers it can make the whole system slow, so it is optional. At the start the installer checks the hardware and tells you whether it recommends Zigbee:
+
+| Hardware | Recommendation | Default answer |
+|---|---|---|
+| At least 512 MB of RAM and a multi-core CPU (not MIPS) | Recommended | yes |
+| 256–512 MB of RAM, or a MIPS CPU (e.g. MT7621) | Possible, but not recommended – only if you really need it, with few Zigbee devices | no |
+| Less than 256 MB of RAM, or a single-core CPU | Not recommended | no |
+
+It also shows whether a USB serial adapter (a possible Zigbee coordinator) is connected. This is only a hint: the coordinator can be connected later.
+
+The choice is kept across the automatic reboots. If you answer `n`, all Zigbee steps are skipped and the rest of the system is installed normally.
+
+To run the installer without the question, give the answer on the command line:
+
+```sh
+/tmp/smarthome_install.sh --zigbee      # install Zigbee
+/tmp/smarthome_install.sh --no-zigbee   # skip Zigbee
+```
+
+**Adding Zigbee later.** If you skipped Zigbee, you can add it to the finished installation at any time (this also retries a failed Zigbee installation):
+
+```sh
+sh /etc/smarthome-installer/install.sh --add-zigbee
+```
+
+This runs in the foreground and can take a long time; keep the terminal open until it finishes.
 
 > [!CAUTION]
 > **Do not interrupt the installation process.**
@@ -217,7 +249,7 @@ Type the answer in the terminal and press Enter. The installer handles the remai
 
 The automated installation process includes:
 
-1. Detection of the installed OpenWrt version and hardware environment.
+1. Detection of the installed OpenWrt version and hardware environment, with a Zigbee recommendation and question.
 2. OpenWrt firmware upgrade when required and supported.
 3. Preparation of external storage.
 4. Configuration of extroot.
@@ -225,7 +257,7 @@ The automated installation process includes:
 6. Installation of networking and security services.
 7. Installation of Szélessáv management interfaces.
 8. Installation of Domoticz and Mosquitto MQTT.
-9. Installation of Python and Zigbee dependencies.
+9. Installation of Python and Zigbee dependencies (only if Zigbee was chosen).
 10. Installation of custom automation plugins.
 11. Installation of the selected language starter database.
 12. Installation of custom OpenWrt and Domoticz themes.
@@ -255,6 +287,8 @@ sh /etc/smarthome-installer/install.sh --status
 ```
 
 The status is `kesz` when the installation has finished successfully, and `kesz-zigbee-hibaval` when it has finished but the Zigbee components could not be installed. Any other value means the installation is still in progress or has stopped.
+
+The second line shows the Zigbee state: `installed`, `not requested (skipped)`, `requested, not installed yet` or `installation error`.
 
 **Follow the installation live** (new lines appear as the installer writes them):
 
@@ -376,7 +410,7 @@ Package names and dependencies may vary according to the installed OpenWrt relea
 
 ### Zigbee environment
 
-The integrated Zigbee environment uses the Domoticz Zigbee integration and its supporting Python libraries.
+The integrated Zigbee environment uses the Domoticz Zigbee integration and its supporting Python libraries. It is optional: the installer asks whether to install it and recommends based on the hardware (see [Zigbee: yes or no?](#zigbee-choice)).
 
 | Component | Purpose |
 |---|---|
@@ -711,7 +745,7 @@ Ugyanaz a Szélessáv SmartHome szoftverkörnyezet két különböző telepíté
 | Saját automatizálási pluginok | Igen | Igen |
 | Magyar / angol alapadatbázis | Igen | Igen |
 | Saját OpenWrt és Domoticz témák | Igen | Igen |
-| Zigbee szoftverkörnyezet | Igen, támogatott hardveren | Igen |
+| Zigbee szoftverkörnyezet | Választható a telepítéskor (a telepítő a hardver alapján javasol) | Igen |
 | Zigbee integráció naplózása | Elérhető | Tárhelytakarékosság miatt kikapcsolva |
 | Zigbee USB-koordinátor | A háttértárral osztozik az USB-porton (USB-hub szükséges lehet) | Közvetlenül a szabad USB-portba csatlakoztatható |
 | E-mail-küldés (curl SMTP) | Még nem – várhatóan egy későbbi OpenWrt-kiadásban | Igen |
@@ -734,7 +768,7 @@ Nem szükséges külön hálózati, okosotthon- vagy Zigbee firmware-változatok
 - OpenWrt által támogatott router.
 - OpenWrt 25 vagy újabb, kompatibilis verzió.
 - Legalább 8 MB belső flash-tároló.
-- Legalább 128 MB RAM (Domoticz, Zigbee és több automatizálás mellett 256 MB vagy több ajánlott) és megfelelő processzorteljesítmény.
+- Legalább 128 MB RAM és megfelelő processzorteljesítmény. Zigbee használatához 512 MB RAM és többmagos processzor ajánlott (lásd: [Zigbee: igen vagy nem?](#zigbee-valasztas)).
 - Külső háttértárat támogató USB-port.
 - Legalább 4 GB-os külső USB HDD vagy SSD: ebből 4 GB lesz a rendszerterület, a maradék a `/mnt` alá kerül.
 - Működő internetkapcsolat.
@@ -845,10 +879,42 @@ Tippek a webes terminálhoz:
 
 A telepítő a folyamat során egyszerű kérdéseket tehet fel, például:
 
+- telepítse-e a Zigbee támogatást – a telepítő előbb kiírja a router memóriáját és processzorát, és hogy ezen az eszközön javasoljuk-e a Zigbee-t (lásd: [Zigbee: igen vagy nem?](#zigbee-valasztas)). Válaszoljunk `i`-vel vagy `n`-nel; az Enter a javaslatot fogadja el;
 - ha a routeren 25.12-nél régebbi OpenWrt fut, frissítheti-e a jelenlegi stabil kiadásra – a frissítéshez válaszoljunk `i`-vel. Bármely más válasz leállítja a telepítést, mert frissítés nélkül nem folytatható;
 - ha több USB-meghajtó csatlakozik, melyiket használja – írjuk be a meghajtó sorszámát. **A kiválasztott meghajtó teljes tartalma törlődik.** Ha csak egy meghajtó csatlakozik, a telepítő automatikusan azt választja.
 
 A választ gépeljük be a terminálba, majd nyomjunk Entert. A további telepítési lépéseket a program automatikusan elvégzi.
+
+<a id="zigbee-valasztas"></a>
+
+#### Zigbee: igen vagy nem?
+
+A Zigbee szoftverkörnyezet (a Domoticz Zigbee plugin és Python-könyvtárai) sok memóriát és processzoridőt igényel. Gyengébb routereken a teljes rendszert lelassíthatja, ezért telepítése választható. A telepítő az elején felméri a hardvert, és kiírja, hogy javasoljuk-e a Zigbee-t:
+
+| Hardver | Javaslat | Alapértelmezett válasz |
+|---|---|---|
+| Legalább 512 MB RAM és többmagos processzor (nem MIPS) | Javasolt | igen |
+| 256–512 MB RAM vagy MIPS processzor (pl. MT7621) | Telepíthető, de nem javasolt – csak ha valóban szükség van rá, kevés Zigbee-eszközzel | nem |
+| 256 MB-nál kevesebb RAM vagy egymagos processzor | Nem javasolt | nem |
+
+Azt is kiírja, hogy csatlakozik-e USB-soros adapter (lehetséges Zigbee-koordinátor). Ez csak tájékoztató jellegű: a koordinátor később is csatlakoztatható.
+
+A választást a telepítő az automatikus újraindulások után is megjegyzi. Ha `n`-nel válaszolunk, minden Zigbee-lépés kimarad, a rendszer többi része normálisan települ.
+
+Ha kérdés nélkül szeretnénk futtatni a telepítőt, a választ a parancssorban is megadhatjuk:
+
+```sh
+/tmp/smarthome_install.sh --zigbee      # Zigbee telepítése
+/tmp/smarthome_install.sh --no-zigbee   # Zigbee kihagyása
+```
+
+**A Zigbee utólagos hozzáadása.** Ha a Zigbee-t kihagytuk, a befejezett telepítéshez bármikor hozzáadhatjuk (ez egy sikertelen Zigbee-telepítést is újrapróbál):
+
+```sh
+sh /etc/smarthome-installer/install.sh --add-zigbee
+```
+
+Ez az előtérben fut, és hosszabb ideig tarthat; a befejezésig ne zárjuk be a terminált.
 
 > [!CAUTION]
 > **A telepítési folyamatot ne szakítsuk meg!**
@@ -879,7 +945,7 @@ A választ gépeljük be a terminálba, majd nyomjunk Entert. A további telepí
 
 ### Mit végez el automatikusan a telepítőprogram?
 
-1. Az OpenWrt-verzió és a hardverkörnyezet ellenőrzése.
+1. Az OpenWrt-verzió és a hardverkörnyezet ellenőrzése, Zigbee-javaslat és -kérdés.
 2. Szükség esetén az OpenWrt firmware frissítése.
 3. A külső háttértár előkészítése.
 4. Az extroot konfigurálása.
@@ -887,7 +953,7 @@ A választ gépeljük be a terminálba, majd nyomjunk Entert. A további telepí
 6. Hálózati és hálózatvédelmi szolgáltatások telepítése.
 7. A saját Szélessáv kezelőfelületek telepítése.
 8. A Domoticz és a Mosquitto MQTT telepítése.
-9. A Python és Zigbee függőségek telepítése.
+9. A Python és Zigbee függőségek telepítése (csak ha a Zigbee-t választottuk).
 10. A saját automatizálási pluginok telepítése.
 11. A megfelelő nyelvű alapadatbázis telepítése.
 12. A saját OpenWrt és Domoticz témák telepítése.
@@ -917,6 +983,8 @@ sh /etc/smarthome-installer/install.sh --status
 ```
 
 Az állapot `kesz`, ha a telepítés sikeresen befejeződött, és `kesz-zigbee-hibaval`, ha befejeződött, de a Zigbee-összetevőket nem sikerült telepíteni. Minden más érték azt jelenti, hogy a telepítés még folyamatban van, vagy megállt.
+
+A második sor a Zigbee állapotát mutatja: `telepítve`, `nem kért (kihagyva)`, `kért, még nincs telepítve` vagy `telepítési hiba`.
 
 **A telepítés követése élőben** (az új sorok azonnal megjelennek, ahogy a telepítő írja őket):
 
@@ -1038,7 +1106,7 @@ A csomagnevek és a függőségek az OpenWrt-verzió és a hardverarchitektúra 
 
 ### Zigbee szoftverkörnyezet
 
-Az integrált Zigbee szoftverkörnyezet a Domoticz Zigbee-integrációjára és a kapcsolódó Python-könyvtárakra épül.
+Az integrált Zigbee szoftverkörnyezet a Domoticz Zigbee-integrációjára és a kapcsolódó Python-könyvtárakra épül. Telepítése választható: a telepítő rákérdez, és a hardver alapján javasol (lásd: [Zigbee: igen vagy nem?](#zigbee-valasztas)).
 
 | Összetevő | Feladat |
 |---|---|
