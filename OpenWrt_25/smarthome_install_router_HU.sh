@@ -1853,10 +1853,33 @@ networkplus_ok() {
     [ -x /etc/init.d/networkplus ] &&
     [ -x /usr/libexec/rpcd/networkplus ]
 }
+# ==================================================
+# ipdns.hu DDNS provider
+# ==================================================
+
+install_ipdns() {
+    msg "ipdns.hu DDNS szolgáltató telepítése"
+
+    mkdir -p /usr/share/ddns/default || return 1
+
+    cat > /usr/share/ddns/default/ipdns.hu.json <<'EOS' || return 1
+{
+        "name": "ipdns.hu",
+        "ipv4": {
+                "url": "http://[USERNAME]:[PASSWORD]@update.ipdns.hu/update?hostname=[DOMAIN]&myip=[IP]",
+                "answer": "good|nochg"
+        }
+}
+EOS
+
+    chmod 644 /usr/share/ddns/default/ipdns.hu.json || return 1
+}
 
 finish() {
     networkplus_ok ||
         fail "Network+ nincs telepítve"
+
+    step ipdns install_ipdns
 
     if [ ! -f "$STATE/zigbee-error" ]; then
         set_status kesz
