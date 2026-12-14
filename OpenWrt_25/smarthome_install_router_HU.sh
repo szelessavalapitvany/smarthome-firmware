@@ -1,12 +1,15 @@
 #!/bin/sh
-# Szelessav SmartHome OpenWrt installer v27
+# Szelessav SmartHome OpenWrt installer v29
 #
 # Normal installation only.
 # Active extroot: installation refused.
 # Minimum OpenWrt for SmartHome: 25.12.0.
-# Older OpenWrt: offer upgrade to current stable.
+# Maximum OpenWrt major version: 25.
+# Older OpenWrt: offer upgrade to latest stable 25.x.x.
 # USB disk is ERASED without further confirmation.
 #
+# v29: restrict OpenWrt upgrades and installations to major version 25.
+# v28: install ipdns.hu DDNS provider after Network+ setup.
 # v27: optional Zigbee. At the start the installer assesses the hardware
 #      (RAM, CPU), prints whether Zigbee is recommended and asks.
 #      --zigbee / --no-zigbee for unattended use; the choice is kept
@@ -156,6 +159,10 @@ check_os() {
             ;;
     esac
 
+    if [ "${VER%%.*}" -gt 25 ]; then
+        fail "Az OpenWrt $VER nem támogatott. A maximális támogatott főverzió: 25."
+    fi
+
     case "$TARGET" in
         */*) ;;
         *)
@@ -299,29 +306,22 @@ pkg_try() {
 
 stable_release() {
     fetch \
-        https://downloads.openwrt.org/.versions.json \
-        /tmp/smarthome-versions.json
+        https://downloads.openwrt.org/releases/ \
+        /tmp/smarthome-releases.html
 
-    need jsonfilter
-
-    STABLE=$(jsonfilter \
-        -i /tmp/smarthome-versions.json \
-        -e '@.stable_version' \
-        2>/dev/null || true)
+    STABLE=$(grep -oE 'href="25\.[0-9]+\.[0-9]+/"' \
+        /tmp/smarthome-releases.html |
+        sed -E 's/href="([^/]+)\/"/\1/' |
+        sort -t. -k1,1n -k2,2n -k3,3n |
+        tail -n 1)
 
     [ -n "$STABLE" ] ||
-        fail "Nem állapítható meg a hivatalos stable verzió"
-
-    case "$STABLE" in
-        *[!0-9.]*)
-            fail "Érvénytelen stable verzió: $STABLE"
-            ;;
-    esac
+        fail "Nem található stabil OpenWrt 25 kiadás"
 
     ver_ge "$STABLE" 25.12.0 ||
-        fail "A stable kiadás nem felel meg a követelménynek: $STABLE"
+        fail "A stabil kiadás túl régi: $STABLE"
 
-    msg "Hivatalos stable: $STABLE"
+    msg "Legfrissebb támogatott stabil verzió: $STABLE"
 }
 
 # ==================================================
@@ -664,7 +664,7 @@ version_gate() {
 
     if ver_ge "$VER" 25.12.0; then
         [ "$PKG" = apk ] ||
-            fail "OpenWrt 25.12 vagy újabb rendszerhez apk szükséges"
+            fail "OpenWrt 25.12.0 vagy újabb 25-ös rendszerhez apk szükséges"
 
         return 0
     fi
@@ -1853,9 +1853,6 @@ networkplus_ok() {
     [ -x /etc/init.d/networkplus ] &&
     [ -x /usr/libexec/rpcd/networkplus ]
 }
-# ==================================================
-# ipdns.hu DDNS provider
-# ==================================================
 
 install_ipdns() {
     msg "ipdns.hu DDNS szolgáltató telepítése"
