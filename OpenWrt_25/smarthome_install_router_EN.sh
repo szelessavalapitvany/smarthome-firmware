@@ -1,12 +1,15 @@
 #!/bin/sh
-# Szelessav SmartHome OpenWrt installer v27 (English)
+# Szelessav SmartHome OpenWrt installer v29 (English)
 #
 # Normal installation only.
 # Active extroot: installation refused.
 # Minimum OpenWrt for SmartHome: 25.12.0.
-# Older OpenWrt: offer upgrade to current stable.
+# Maximum OpenWrt major version: 25.
+# Older OpenWrt: offer upgrade to latest stable 25.x.x.
 # USB disk is ERASED without further confirmation.
 #
+# v29: restrict OpenWrt upgrades and installations to major version 25.
+# v28: install ipdns.hu DDNS provider after Network+ setup.
 # v27: optional Zigbee. At the start the installer assesses the hardware
 #      (RAM, CPU), prints whether Zigbee is recommended and asks.
 #      --zigbee / --no-zigbee for unattended use; the choice is kept
@@ -156,6 +159,10 @@ check_os() {
             ;;
     esac
 
+    if [ "${VER%%.*}" -gt 25 ]; then
+        fail "OpenWrt $VER is not supported. Maximum supported major version: 25."
+    fi
+
     case "$TARGET" in
         */*) ;;
         *)
@@ -299,29 +306,22 @@ pkg_try() {
 
 stable_release() {
     fetch \
-        https://downloads.openwrt.org/.versions.json \
-        /tmp/smarthome-versions.json
+        https://downloads.openwrt.org/releases/ \
+        /tmp/smarthome-releases.html
 
-    need jsonfilter
-
-    STABLE=$(jsonfilter \
-        -i /tmp/smarthome-versions.json \
-        -e '@.stable_version' \
-        2>/dev/null || true)
+    STABLE=$(grep -oE 'href="25\.[0-9]+\.[0-9]+/"' \
+        /tmp/smarthome-releases.html |
+        sed -E 's/href="([^/]+)\/"/\1/' |
+        sort -t. -k1,1n -k2,2n -k3,3n |
+        tail -n 1)
 
     [ -n "$STABLE" ] ||
-        fail "Cannot determine the official stable version"
-
-    case "$STABLE" in
-        *[!0-9.]*)
-            fail "Invalid stable version: $STABLE"
-            ;;
-    esac
+        fail "No stable OpenWrt 25 release found"
 
     ver_ge "$STABLE" 25.12.0 ||
-        fail "The stable release does not meet the requirement: $STABLE"
+        fail "The stable release is too old: $STABLE"
 
-    msg "Official stable: $STABLE"
+    msg "Latest supported stable version: $STABLE"
 }
 
 # ==================================================
@@ -664,7 +664,7 @@ version_gate() {
 
     if ver_ge "$VER" 25.12.0; then
         [ "$PKG" = apk ] ||
-            fail "OpenWrt 25.12 or newer requires apk"
+            fail "OpenWrt 25.12.0 or later within major version 25 requires apk"
 
         return 0
     fi
@@ -1854,9 +1854,28 @@ networkplus_ok() {
     [ -x /usr/libexec/rpcd/networkplus ]
 }
 
+install_ipdns() {
+    msg "Installing ipdns.hu DDNS provider"
+
+    mkdir -p /usr/share/ddns/default || return 1
+
+    cat > /usr/share/ddns/default/ipdns.hu.json <<'EOS' || return 1
+{
+        "name": "ipdns.hu",
+        "ipv4": {
+                "url": "http://[USERNAME]:[PASSWORD]@update.ipdns.hu/update?hostname=[DOMAIN]&myip=[IP]",
+                "answer": "good|nochg"
+        }
+}
+EOS
+
+    chmod 644 /usr/share/ddns/default/ipdns.hu.json || return 1
+}
 finish() {
     networkplus_ok ||
         fail "Network+ is not installed"
+
+    step ipdns install_ipdns
 
     if [ ! -f "$STATE/zigbee-error" ]; then
         set_status kesz
