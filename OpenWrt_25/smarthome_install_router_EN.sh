@@ -1,5 +1,5 @@
 #!/bin/sh
-# Szelessav SmartHome OpenWrt installer v29 (English)
+# Szelessav SmartHome OpenWrt installer v30 (English)
 #
 # Normal installation only.
 # Active extroot: installation refused.
@@ -8,6 +8,7 @@
 # Older OpenWrt: offer upgrade to latest stable 25.x.x.
 # USB disk is ERASED without further confirmation.
 #
+# v30: Solplanet, Fronius and Huawei plugins; Huawei Python dependencies.
 # v29: restrict OpenWrt upgrades and installations to major version 25.
 # v28: install ipdns.hu DDNS provider after Network+ setup.
 # v27: optional Zigbee. At the start the installer assesses the hardware
@@ -1317,6 +1318,45 @@ install_plugins() {
     plugin ADA_P1_meter_for_Domoticz ADA_P1_meter
     plugin HomeWizard-Wifi-p1-plugin-Extended HomeWizard-Wifi-p1-plugin-Extended
     plugin EV_Charge_Control EV_Charge_Control
+    plugin Domoticz-Solplanet Domoticz-Solplanet
+    plugin Domoticz-Fronius-Extended Domoticz-Fronius-Extended
+    plugin Domoticz-Huawei-Inverter-Extended Domoticz-Huawei-Inverter-Extended
+}
+
+# ==================================================
+# Huawei inverter Python dependencies
+# ==================================================
+
+install_huawei_dependencies() {
+    msg "Huawei inverter: installing Python dependencies"
+
+    req="$DOMPLUG/Domoticz-Huawei-Inverter-Extended/requirements.txt"
+    [ -s "$req" ] || return 1
+
+    # Huawei must work even when optional Zigbee was not selected.
+    if [ ! -x "$VENV/bin/python" ]; then
+        pkg_add python3-venv || return 1
+        mkdir -p "$(dirname "$VENV")" || return 1
+        python3 -m venv --system-site-packages "$VENV" || return 1
+    fi
+
+    [ -f "$VENV/pyvenv.cfg" ] || return 1
+    sed -i \
+        's/^include-system-site-packages = .*/include-system-site-packages = true/' \
+        "$VENV/pyvenv.cfg" || return 1
+
+    # Use the same interpreter environment as Domoticz; not the system pip.
+    "$VENV/bin/python" -m pip install \
+        --disable-pip-version-check \
+        --prefer-binary \
+        --only-binary=:all: \
+        -r "$req" || return 1
+
+    "$VENV/bin/python" -c \
+        'from huawei_solar import AsyncHuaweiSolar; import pymodbus; print("Huawei Python imports: OK")' || return 1
+
+    configure_python_path || return 1
+    return 0
 }
 
 # ==================================================
@@ -1985,6 +2025,7 @@ install_stack() {
     step presence install_presence
     step plugins install_plugins
     step memory install_memory
+    step huawei-deps install_huawei_dependencies
 
     zigbee_safe
 
